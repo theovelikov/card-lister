@@ -75,6 +75,8 @@ def watcher_env(tmp_path, monkeypatch, inventory_db_path):
     def make_watcher():
         w = ScanWatcher.__new__(ScanWatcher)
         w._prefix = "w9"
+        w._watch_dir = scan_dir
+        w._image_extensions = {".png", ".jpg"}
         w._language = "en"
         w._game = "pokemon"
         w._mode = "front-back"

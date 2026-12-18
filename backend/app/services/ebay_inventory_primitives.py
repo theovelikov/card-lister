@@ -14,12 +14,11 @@ import io
 import logging
 import time
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from urllib.parse import quote
 
 import httpx
 
-from app.config import DATA_DIR
+from app.infrastructure import local_images
 from app.models.card import EbayExportSettings, EbayListingItem
 from app.services import listing_images
 from app.services.ebay_auth import get_user_token
@@ -308,12 +307,6 @@ async def _publish_offer(
     return listing_id
 
 
-_UPLOADS_DIR = DATA_DIR / "uploads"
-
-# Pictures shipped with the app rather than scanned by the user (the stock card
-# back). DATA_DIR is gitignored, so these live inside the package instead.
-_ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
-
 # Generic card backs, used when a listing should show catalog art rather than
 # the seller's own photos. Every English Pokemon back is the identical print
 # (see services/back_diff.py), so one clean scan stands in for all of them.
@@ -335,11 +328,8 @@ _JPEG_QUALITY = 85
 
 
 def _load_image_bytes(data_uri: str) -> bytes:
-    if data_uri.startswith("/uploads/"):
-        file_path = _UPLOADS_DIR / data_uri[len("/uploads/") :]
-        return file_path.read_bytes()
-    if data_uri.startswith("/assets/"):
-        return (_ASSETS_DIR / data_uri[len("/assets/") :]).read_bytes()
+    if local_images.is_local_ref(data_uri):
+        return local_images.resolve_local_image(data_uri).read_bytes()
     if "," in data_uri:
         return base64.b64decode(data_uri.split(",", 1)[1])
     return base64.b64decode(data_uri)

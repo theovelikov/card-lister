@@ -139,7 +139,41 @@ async def test_guard_closes_the_whole_store_when_free_listings_run_out(inventory
     with (
         patch("app.services.ebay_inventory_cache.load_cache", return_value=_cache(("a", "2026-12-07T16:00:00.000Z"))),
         patch("app.services.ebay_trading_listings.end_listing", end),
-        patch.object(store_closing, "_fresh_snapshot", AsyncMock(return_value=_cache(("a", "2026-12-07T16:00:00.000Z")))),
+        patch.object(
+            store_closing, "_fresh_snapshot", AsyncMock(return_value=_cache(("a", "2026-12-07T16:00:00.000Z")))
+        ),
     ):
         tick = await store_closing.run_store_closing(now)
     assert tick["ended"] == 1
+
+
+async def test_scheduled_closing_does_nothing_with_developer_mode_off(inventory_db_path, monkeypatch):
+    from app.services import dev_mode
+    from app.services.listing_credits import guard_job, relist_job
+
+    monkeypatch.setattr(dev_mode, "_persisted", False)
+    store_closing.save_state({"close_at": CLOSE_AT.isoformat()})
+    end = AsyncMock()
+    load_settings = AsyncMock()
+    with (
+        patch("app.services.ebay_trading_listings.end_listing", end),
+        patch("app.services.ebay_inventory_cache.load_cache", return_value=_cache(("a", ""))),
+        patch.object(guard_job, "load_settings", load_settings),
+        patch.object(relist_job, "load_settings", load_settings),
+    ):
+        assert await store_closing.run_store_closing(CLOSE_AT) is None
+        assert store_closing.close_now(CLOSE_AT) is None
+        assert await guard_job.maybe_run_credit_guard() is None
+        assert await relist_job.maybe_run_credit_relist() is None
+    end.assert_not_awaited()
+    load_settings.assert_not_called()
+    assert store_closing.load_state() == {"close_at": CLOSE_AT.isoformat()}
+
+    monkeypatch.setattr(dev_mode, "_persisted", True)
+    with (
+        patch("app.services.ebay_trading_listings.end_listing", AsyncMock(return_value={"status": "ended"})) as live,
+        patch("app.services.ebay_inventory_cache.load_cache", return_value=_cache(("a", ""))),
+        patch.object(store_closing, "send_alert", AsyncMock()),
+    ):
+        tick = await store_closing.run_store_closing(CLOSE_AT)
+    assert tick["ended"] == 1 and live.await_count == 1

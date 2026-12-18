@@ -70,7 +70,7 @@ function searchPath() {
   return [process.env.PATH || "", ...extra].filter(Boolean).join(path.delimiter);
 }
 
-async function startBackend({ dataDir, log }) {
+async function startBackend({ dataDir, log, sessionToken }) {
   const port = await pickPort();
   const { command, args, cwd } = backendCommand();
   const env = {
@@ -82,6 +82,7 @@ async function startBackend({ dataDir, log }) {
     CARDLISTER_PORT: String(port),
     CARDLISTER_VERSION: app.getVersion(),
     CARDLISTER_EXIT_WITH_PARENT: "1",
+    CARDLISTER_SESSION_TOKEN: sessionToken,
     ...tesseractEnv(log),
   };
   const frontendDir = resourceDir("frontend");

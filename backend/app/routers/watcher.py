@@ -120,7 +120,7 @@ def watcher_status():
 def configure_watcher_slot(slot: int, body: WatcherConfigRequest):
     """Update settings for one watcher slot and restart if running."""
     _validate_slot(slot)
-    from app.services.scan_watcher import get_watcher, start_watcher, stop_watcher
+    from app.services.scan_watcher import allowed_extensions, get_watcher, start_watcher, stop_watcher
 
     cfg = _watcher_configs[slot]
 
@@ -171,8 +171,7 @@ def configure_watcher_slot(slot: int, body: WatcherConfigRequest):
                 or watcher._game != cfg.game
                 or watcher._debounce_seconds != cfg.debounce_seconds
                 or watcher._move_processed != cfg.move_processed
-                or watcher._image_extensions
-                != set(ext.strip() for ext in cfg.image_extensions.split(",") if ext.strip())
+                or watcher._image_extensions != allowed_extensions(set(cfg.image_extensions.split(",")))
             )
         ):
             needs_restart = True

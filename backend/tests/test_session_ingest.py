@@ -482,3 +482,37 @@ def _run(coro):
 
     anyio.run(_wrap)
     return holder["value"]
+
+
+class TestOnlyImagesReachUploads:
+    @pytest.mark.parametrize("name", ["card.html", "card.svg", "card.htm", "notes.txt", "card"])
+    def test_non_image_uploads_are_refused(self, ingest_client, tmp_path, name):
+        session_id = _create(ingest_client)
+        resp = ingest_client.post(
+            f"/api/session-store/{session_id}/scans",
+            data={"start_index": "0"},
+            files=[("files", (name, b"<script>alert(1)</script>", "image/png"))],
+        )
+        assert resp.status_code == 400
+        raw = tmp_path / "data" / "uploads" / "sessions" / "test-user" / session_id / "raw"
+        assert not raw.exists() or not any(raw.iterdir())
+
+    def test_uppercase_heic_and_webp_are_accepted(self, ingest_client):
+        session_id = _create(ingest_client)
+        assert _upload(ingest_client, session_id, 0, ["IMG_0001.HEIC", "scan.webp"])["stored"] == 2
+
+    def test_undecodable_scan_errors_without_a_preview_copy(self, ingest_client, tmp_path):
+        session_id = _create(ingest_client)
+        resp = ingest_client.post(
+            f"/api/session-store/{session_id}/scans",
+            data={"start_index": "0"},
+            files=[("files", ("a.jpg", b"<html><script>alert(1)</script></html>", "image/jpeg"))],
+        )
+        assert resp.status_code == 200
+        _start(ingest_client, session_id)
+
+        progress = _wait_ready(ingest_client, session_id)
+        assert progress["errored"] == 1
+        session_dir = tmp_path / "data" / "uploads" / "sessions" / "test-user" / session_id
+        assert sorted(p.name for p in session_dir.iterdir()) == ["raw"]
+        ingest_client.identifier.identify.assert_not_called()

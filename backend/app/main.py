@@ -18,16 +18,19 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app import config as app_config
 from app.config import (
     APP_VERSION,
     DATA_DIR,
     FRONTEND_DIR,
+    allowed_cors_origins,
     load_persisted_settings,
     settings,
     write_data_dir_marker,
 )
 from app.db import user_db
 from app.db.database import backfill_set_release_dates, card_count, init_db
+from app.infrastructure import desktop_guard
 from app.infrastructure.origin_guard import MUTATING_METHODS, is_trusted_origin
 from app.routers import (
     app_info,
@@ -207,7 +210,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins,
+    allow_origins=allowed_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -224,15 +227,31 @@ _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "testserver"})
 
 
 @app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    desktop_guard.apply_security_headers(request.url.path, response)
+    return response
+
+
+@app.middleware("http")
 async def cross_site_write_guard(request, call_next):
     if settings.local_dev and request.method in MUTATING_METHODS:
         origin = request.headers.get("origin")
         own_origin = f"{request.url.scheme}://{request.url.netloc}"
         if origin is not None and not is_trusted_origin(
-            origin, own_origin, settings.cors_origins, settings.tailnet_host
+            origin, own_origin, allowed_cors_origins(), settings.tailnet_host, desktop=app_config.DESKTOP
         ):
             logger.warning("Rejected cross-site %s %s from origin %r", request.method, request.url.path, origin)
             return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def desktop_session_guard(request, call_next):
+    refused = desktop_guard.check(request, desktop=app_config.DESKTOP, token=app_config.SESSION_TOKEN)
+    if refused is not None:
+        desktop_guard.apply_security_headers(request.url.path, refused)
+        return refused
     return await call_next(request)
 
 

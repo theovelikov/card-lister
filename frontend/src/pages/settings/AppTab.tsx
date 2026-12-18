@@ -171,7 +171,7 @@ function BackupRestore() {
   return (
     <Section
       title="Backup and restore"
-      description="Save your inventory, scans, settings and eBay connection to one file. The card database isn't included; it can be downloaded again."
+      description="Save your inventory, scans and settings to one file. Your eBay sign-in and the card database aren't included: sign in to eBay again after a restore, and the card database can be downloaded again."
     >
       <div className="flex flex-wrap gap-2">
         <a href={BACKUP_URL} download className="btn-primary text-xs">
@@ -200,7 +200,8 @@ function BackupRestore() {
         <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-green-500/25 bg-green-500/[0.06] p-3 text-sm">
           <RotateCcw size={16} className="mt-0.5 shrink-0 text-green-500" />
           <span className="text-content-primary">
-            Backup restored. <strong>Restart Card Lister to finish</strong> — quit the app and open it again.
+            Backup restored. <strong>Restart Card Lister to finish</strong> — quit the app and open it again, then sign
+            in to eBay again under Settings → eBay Account.
           </span>
         </div>
       )}

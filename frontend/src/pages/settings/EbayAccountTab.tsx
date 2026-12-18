@@ -51,23 +51,26 @@ function PasteCodeFallback({ onConnected }: { onConnected: () => void }) {
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className="text-xs text-accent hover:underline">
-        eBay showed you a code to paste?
+        eBay sign-in didn't come back to Card Lister?
       </button>
     );
   }
 
   return (
     <div className="space-y-2">
+      <p className="text-xs text-content-muted">
+        Copy the whole address from your browser's address bar after approving on eBay and paste it here.
+      </p>
       <textarea
         value={code}
         onChange={(e) => setCode(e.target.value)}
-        placeholder="Paste the code from the sign-in page"
-        aria-label="Sign-in code"
+        placeholder="http://127.0.0.1:…/api/auth/ebay/broker-callback?code=…&state=…"
+        aria-label="Sign-in address"
         rows={3}
         className="w-full rounded-lg border border-border bg-elevated px-3 py-2 font-mono text-xs text-content-primary placeholder:text-content-faint"
       />
       <button type="button" onClick={() => void submit()} disabled={busy || !code.trim()} className="btn-secondary">
-        {busy ? "Connecting…" : "Connect with code"}
+        {busy ? "Connecting…" : "Connect"}
       </button>
       {error && <p className="text-xs text-red-500">{error}</p>}
     </div>
@@ -363,8 +366,8 @@ export default function EbayAccountTab() {
           <div className="rounded-lg border border-border bg-inset p-5">
             <p className="text-sm font-medium text-content-primary">Connect via OAuth</p>
             <p className="mt-1 text-xs text-content-muted">
-              Authorize this app on eBay, then paste the authorization code from the redirect URL. This grants a refresh
-              token valid for ~18 months.
+              Authorize this app on eBay, then paste the address eBay sends you to. This grants a refresh token valid
+              for ~18 months.
             </p>
 
             <div className="mt-4 space-y-4">
@@ -384,16 +387,18 @@ export default function EbayAccountTab() {
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs font-medium text-content-secondary">Step 2: Paste the authorization code</p>
+                <p className="text-xs font-medium text-content-secondary">Step 2: Paste the address</p>
                 <p className="text-[11px] text-content-faint">
                   After authorizing, you'll be redirected to a URL like:{" "}
-                  <code className="rounded bg-elevated px-1 py-0.5">https://...?code=v%5E1.1...&expires_in=299</code>.
-                  Copy the full <code className="rounded bg-elevated px-1 py-0.5">code</code> value and paste it below.
+                  <code className="rounded bg-elevated px-1 py-0.5">
+                    https://...?state=...&code=v%5E1.1...&expires_in=299
+                  </code>
+                  . Copy the whole address from the address bar and paste it below.
                 </p>
                 <textarea
                   value={authCode}
                   onChange={(e) => setAuthCode(e.target.value)}
-                  placeholder="v%5E1.1%23i%5E1%23... or v^1.1#i^1#..."
+                  placeholder="https://...?state=...&code=v%5E1.1%23i%5E1%23..."
                   rows={3}
                   className="w-full rounded-lg border border-border bg-elevated px-3 py-2 font-mono text-xs text-content-primary placeholder:text-content-faint"
                 />

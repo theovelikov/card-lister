@@ -20,13 +20,13 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from app.auth.dependencies import User, get_current_user
-from app.config import DATA_DIR
 from app.db.session_store_db import (
     SESSION_IDENTIFYING,
     _build_summary,
     _refresh_card_data,
     get_session_store,
 )
+from app.infrastructure import local_images
 from app.services.card_db_install import require_card_db
 
 logger = logging.getLogger(__name__)
@@ -118,12 +118,14 @@ def _resolve_upload_path(preview: str) -> Path:
     Resolving before the containment check is what makes ``..`` segments
     harmless: they collapse first, so an escaping path fails ``is_relative_to``.
     """
-    uploads_dir = (DATA_DIR / "uploads").resolve()
-    if "/uploads/" not in preview:
+    ref = local_images.uploads_ref(preview)
+    if ref is None:
         raise HTTPException(status_code=400, detail="Not a server-hosted scan")
-    rel = preview.split("/uploads/", 1)[1]
-    path = (uploads_dir / rel).resolve()
-    if not path.is_relative_to(uploads_dir) or not path.is_file():
+    try:
+        path = local_images.resolve_local_image(ref)
+    except local_images.UnsafeImagePath:
+        raise HTTPException(status_code=404, detail="Scan image not found") from None
+    if not path.is_file():
         raise HTTPException(status_code=404, detail="Scan image not found")
     return path
 
@@ -576,7 +578,6 @@ async def reidentify_errors(
     if data is None:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    uploads_dir = DATA_DIR / "uploads"
     language = data.get("language", "en")
     cards = data.get("cards", [])
     # A session carries no game of its own — the frontend derives it by majority
@@ -601,9 +602,11 @@ async def reidentify_errors(
             if card.get("status") != "error":
                 continue
             preview = card.get("preview") or ""
-            # "/uploads/watcher/w0/tcg4-6/img.png" -> uploads_dir/watcher/w0/tcg4-6/img.png
-            rel = preview.split("/uploads/", 1)[1] if "/uploads/" in preview else ""
-            img_path = (uploads_dir / rel) if rel else None
+            ref = local_images.uploads_ref(preview)
+            try:
+                img_path = local_images.resolve_local_image(ref) if ref else None
+            except local_images.UnsafeImagePath:
+                img_path = None
             if img_path is None or not img_path.is_file():
                 failed += 1
                 continue

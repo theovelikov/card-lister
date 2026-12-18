@@ -50,6 +50,8 @@ def watcher_env(tmp_path, monkeypatch):
     def make_watcher():
         w = ScanWatcher.__new__(ScanWatcher)
         w._prefix = "w9"
+        w._watch_dir = scan_dir
+        w._image_extensions = {".png", ".jpg"}
         w._language = "en"
         w._game = "pokemon"
         w._mode = "front-back"
@@ -179,3 +181,49 @@ class TestConditionEstimateWiring:
         est.assert_not_called()
         cards = _stored_cards()
         assert cards[0]["status"] == "identified"
+
+
+class TestOnlyImagesInsideTheWatchedFolder:
+    def test_extensions_are_limited_to_scan_images(self):
+        from app.services.scan_watcher import allowed_extensions
+
+        assert allowed_extensions({".JPG", "png", ".html", ".svg", ".pdf"}) == {".jpg", ".png"}
+        assert ".heic" in allowed_extensions({".html"})
+        assert ".html" not in allowed_extensions(None)
+
+    def test_symlinks_and_non_images_are_not_picked_up(self, watcher_env, tmp_path):
+        watcher = watcher_env["watcher"]
+        scan_dir = watcher_env["scan_dir"]
+        outside = tmp_path / "private.png"
+        Image.new("RGB", (60, 84)).save(outside)
+        (scan_dir / "leak.png").symlink_to(outside)
+        (scan_dir / "notes.html").write_text("<script>alert(1)</script>")
+        good = watcher_env["write_image"]("img001.png")
+
+        assert watcher._accepts(good)
+        assert not watcher._accepts(scan_dir / "leak.png")
+        assert not watcher._accepts(scan_dir / "notes.html")
+        assert not watcher._accepts(outside)
+
+    def test_symlinked_subfolder_is_not_scanned(self, watcher_env, tmp_path):
+        watcher = watcher_env["watcher"]
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        Image.new("RGB", (60, 84)).save(elsewhere / "img001.png")
+        (watcher_env["scan_dir"] / "Box1").symlink_to(elsewhere, target_is_directory=True)
+        batches = []
+        watcher._resolve_duplicate_names = lambda subfolder, files: files
+        watcher._process_subfolder_batch = lambda subfolder, files, **kw: batches.append((subfolder, files))
+        watcher._initial_scan()
+        assert batches == []
+
+    def test_undecodable_scan_is_skipped_not_copied_into_uploads(self, watcher_env):
+        front = watcher_env["scan_dir"] / "img001.png"
+        front.write_bytes(b"<html><script>alert(1)</script></html>")
+        _run_batch(watcher_env, [front, watcher_env["write_image"]("img002.png")])
+
+        uploads = watcher_env["scan_dir"].parent / "data" / "uploads" / "watcher" / "w9" / "box-1"
+        assert not (uploads / "img001.png").exists()
+        assert _stored_cards() == []
+        assert watcher_db.is_file_processed(str(front))
+        watcher_env["identifier"].identify.assert_not_called()

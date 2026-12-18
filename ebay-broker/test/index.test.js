@@ -90,19 +90,20 @@ describe("GET /ebay/callback", () => {
     assert.equal(location.searchParams.has("code"), false);
   });
 
-  it("shows the code for pasting when the state carries no port", async () => {
-    const res = await get(`/ebay/callback?code=${encodeURIComponent("v^1.1#<b>")}`);
-    assert.equal(res.status, 200);
-    const html = await res.text();
-    assert.match(html, /paste it into Card Lister/);
-    assert.match(html, /v\^1\.1#&#60;b&#62;/);
-    assert.doesNotMatch(html, /<b>/);
+  it("never shows the code when the state did not come from the app", async () => {
+    for (const query of [`code=${encodeURIComponent("v^1.1#secret")}`, `code=${encodeURIComponent("v^1.1#secret")}&state=${packedState(22, STATE)}`, `code=x&state=garbage`]) {
+      const res = await get(`/ebay/callback?${query}`);
+      assert.equal(res.status, 200);
+      const html = await res.text();
+      assert.match(html, /Start from Card Lister/);
+      assert.doesNotMatch(html, /secret|textarea|paste/i);
+    }
   });
 
   it("shows a friendly page when a declined consent has no usable state", async () => {
     const res = await get(`/ebay/callback?declined=1&state=${packedState(22, STATE)}`);
     assert.equal(res.status, 200);
-    assert.match(await res.text(), /cancelled/);
+    assert.match(await res.text(), /not connected to eBay/);
   });
 });
 

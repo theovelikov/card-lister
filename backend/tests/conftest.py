@@ -161,8 +161,8 @@ def isolated_dev_mode(monkeypatch, tmp_path):
 def isolated_ebay_broker(monkeypatch, tmp_path):
     from app.services import ebay_broker
 
-    monkeypatch.setattr(ebay_broker, "CONFIG_CACHE_PATH", tmp_path / "site_config.json")
-    monkeypatch.setattr(ebay_broker, "_fetch_site_config", lambda: None)
+    monkeypatch.setattr(ebay_broker, "PINNED_BROKER_URL", "")
+    monkeypatch.setattr(ebay_broker, "_pending_states", {})
     monkeypatch.delenv("CARDLISTER_EBAY_BROKER_URL", raising=False)
 
 

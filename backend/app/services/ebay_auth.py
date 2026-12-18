@@ -65,6 +65,7 @@ class EbayTokens:
     token_lifetime: int = 0
     refresh_token_expires_at: float = 0
     broker: bool = False
+    broker_url: str = ""
 
     @property
     def is_expired(self) -> bool:
@@ -79,6 +80,7 @@ class EbayTokens:
             "token_lifetime": self.token_lifetime,
             "refresh_token_expires_at": self.refresh_token_expires_at,
             "broker": self.broker,
+            "broker_url": self.broker_url,
         }
 
     @classmethod
@@ -91,6 +93,7 @@ class EbayTokens:
             token_lifetime=data.get("token_lifetime", 0),
             refresh_token_expires_at=data.get("refresh_token_expires_at", 0),
             broker=bool(data.get("broker", False)),
+            broker_url=str(data.get("broker_url") or ""),
         )
 
 
@@ -121,18 +124,22 @@ def _load_tokens() -> EbayTokens | None:
     if not isinstance(data, dict):
         return None
     try:
-        return EbayTokens.from_dict(data)
+        tokens = EbayTokens.from_dict(data)
     except KeyError:
         return None
+    if tokens.broker and (not tokens.broker_url or tokens.broker_url != ebay_broker.broker_url()):
+        return None
+    return tokens
 
 
-def get_authorization_url() -> str:
+def get_authorization_url(state: str) -> str:
     """Build the eBay OAuth consent URL for the user to authorize."""
     params = {
         "client_id": settings.active_client_id,
         "response_type": "code",
         "redirect_uri": settings.active_ru_name,
         "scope": " ".join(SCOPES),
+        "state": state,
     }
     return f"{_auth_url_base()}?{urlencode(params, quote_via=quote)}"
 
@@ -144,8 +151,7 @@ def _error_description(resp: httpx.Response) -> str:
         return resp.text
 
 
-async def _broker_post(path: str, payload: dict) -> httpx.Response:
-    url = await asyncio.to_thread(ebay_broker.broker_url)
+async def _broker_post(url: str, path: str, payload: dict) -> httpx.Response:
     if not url:
         raise RuntimeError("The Card Lister eBay sign-in service is not available")
     try:
@@ -174,8 +180,10 @@ async def _own_keys_exchange(code: str) -> httpx.Response:
 
 async def _exchange(auth_code: str, via_broker: bool) -> EbayTokens:
     decoded_code = unquote(auth_code)
+    issuer = ""
     if via_broker:
-        resp = await _broker_post("/ebay/token", {"code": decoded_code})
+        issuer = await asyncio.to_thread(ebay_broker.broker_url)
+        resp = await _broker_post(issuer, "/ebay/token", {"code": decoded_code})
     else:
         resp = await _own_keys_exchange(decoded_code)
 
@@ -196,6 +204,7 @@ async def _exchange(auth_code: str, via_broker: bool) -> EbayTokens:
         token_lifetime=expires_in,
         refresh_token_expires_at=now + refresh_expires_in,
         broker=via_broker,
+        broker_url=issuer,
     )
     if via_broker and settings.ebay_use_sandbox:
         settings.ebay_use_sandbox = False
@@ -221,7 +230,7 @@ async def exchange_code_for_tokens(auth_code: str) -> EbayTokens:
 
 async def _refresh_via_broker(tokens: EbayTokens) -> httpx.Response | None:
     try:
-        return await _broker_post("/ebay/refresh", {"refresh_token": tokens.refresh_token})
+        return await _broker_post(tokens.broker_url, "/ebay/refresh", {"refresh_token": tokens.refresh_token})
     except RuntimeError as exc:
         logger.warning("eBay token refresh via broker failed: %s", exc)
         return None

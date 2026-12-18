@@ -3,6 +3,7 @@ import { AlertTriangle, ImagePlus, Upload } from "lucide-react";
 import { useCallback, useRef, useState, type DragEvent } from "react";
 
 const MAX_FILES = 500;
+const SCAN_IMAGE_NAME = /\.(jpe?g|png|webp|tiff?|bmp|heic|heif)$/i;
 
 interface DropZoneProps {
   onFiles: (files: File[]) => void;
@@ -44,7 +45,7 @@ export default function DropZone({ onFiles, disabled, mode = "front-only" }: Dro
 
   const processFiles = useCallback(
     (files: File[]) => {
-      let imageFiles = files.filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
+      let imageFiles = files.filter((f) => SCAN_IMAGE_NAME.test(f.name));
       if (imageFiles.length === 0) return;
 
       if (imageFiles.length > MAX_FILES) {
@@ -108,7 +109,7 @@ export default function DropZone({ onFiles, disabled, mode = "front-only" }: Dro
         <input
           ref={inputRef}
           type="file"
-          accept="image/*,.heic,.heif"
+          accept=".jpg,.jpeg,.png,.webp,.tif,.tiff,.bmp,.heic,.heif"
           multiple
           className="hidden"
           onChange={handleFileInput}

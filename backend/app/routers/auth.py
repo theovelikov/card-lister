@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-from urllib.parse import urlencode
+from collections.abc import Awaitable, Callable
+from urllib.parse import unquote, urlencode
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
@@ -36,6 +37,7 @@ class SetTokensRequest(BaseModel):
 
 class ExchangeCodeRequest(BaseModel):
     code: str
+    state: str = ""
 
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -56,6 +58,23 @@ def _frontend_url(request: Request) -> str:
     return "http://localhost:5173"
 
 
+STATE_ERROR = "That eBay sign-in link expired or didn't come from Card Lister. Please try again."
+PASTE_STATE_ERROR = (
+    "Start the eBay sign-in from Card Lister, approve it on eBay, then paste the whole address your browser shows "
+    "afterwards (it contains code= and state=)."
+)
+
+
+def _pasted_code_and_state(text: str, state: str) -> tuple[str, str]:
+    if "code=" not in text:
+        return text, state
+    params: dict[str, str] = {}
+    for pair in text.split("?", 1)[-1].split("&"):
+        key, _, value = pair.partition("=")
+        params.setdefault(key.strip(), value.strip())
+    return params.get("code", ""), unquote(params.get("state", "")) or state
+
+
 @router.get("/ebay/login")
 def ebay_login(request: Request):
     """Return the eBay OAuth authorization URL."""
@@ -66,49 +85,46 @@ def ebay_login(request: Request):
             status_code=400,
             detail="eBay client_id and ru_name must be configured",
         )
-    return {"auth_url": get_authorization_url()}
+    return {"auth_url": get_authorization_url(ebay_broker.new_state())}
 
 
-@router.get("/ebay/callback")
-async def ebay_callback(request: Request, code: str = Query(..., description="Authorization code from eBay")):
-    """Handle the eBay OAuth callback, exchange code for tokens."""
-    try:
-        await exchange_code_for_tokens(code)
-    except RuntimeError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-    return RedirectResponse(url=f"{_frontend_url(request)}/settings?ebay_connected=true")
-
-
-@router.get("/ebay/broker-callback")
-async def ebay_broker_callback(request: Request, state: str = "", code: str = "", error: str = ""):
+async def _finish_sign_in(
+    request: Request, state: str, code: str, error: str, exchange: Callable[[str], Awaitable[object]]
+) -> RedirectResponse:
     settings_url = f"{_frontend_url(request)}/settings/ebay"
     if not ebay_broker.consume_state(state):
-        message = "That eBay sign-in link expired or didn't come from Card Lister. Please try again."
-        return RedirectResponse(url=f"{settings_url}?{urlencode({'ebay_error': message})}", status_code=302)
+        return RedirectResponse(url=f"{settings_url}?{urlencode({'ebay_error': STATE_ERROR})}", status_code=302)
     if error or not code:
         message = "eBay sign-in was cancelled."
         return RedirectResponse(url=f"{settings_url}?{urlencode({'ebay_error': message})}", status_code=302)
     try:
-        await exchange_code_via_broker(code)
+        await exchange(code)
     except RuntimeError as exc:
         return RedirectResponse(url=f"{settings_url}?{urlencode({'ebay_error': str(exc)})}", status_code=302)
     return RedirectResponse(url=f"{settings_url}?ebay_connected=true", status_code=302)
 
 
+@router.get("/ebay/callback")
+async def ebay_callback(request: Request, state: str = "", code: str = "", error: str = ""):
+    """Handle the eBay OAuth callback, exchange code for tokens."""
+    return await _finish_sign_in(request, state, code, error, exchange_code_for_tokens)
+
+
+@router.get("/ebay/broker-callback")
+async def ebay_broker_callback(request: Request, state: str = "", code: str = "", error: str = ""):
+    return await _finish_sign_in(request, state, code, error, exchange_code_via_broker)
+
+
 @router.post("/ebay/exchange-code")
 async def ebay_exchange_code(body: ExchangeCodeRequest):
     """Exchange a manually-entered authorization code for tokens."""
-    code = body.code.strip()
+    code, state = _pasted_code_and_state(body.code.strip(), body.state.strip())
     if not code:
         raise HTTPException(status_code=400, detail="Authorization code is required")
+    if not ebay_broker.consume_state(state):
+        raise HTTPException(status_code=400, detail=PASTE_STATE_ERROR)
     try:
         if await asyncio.to_thread(ebay_broker.sign_in_mode) == "broker":
-            if not ebay_broker.consume_latest_state():
-                raise HTTPException(
-                    status_code=400,
-                    detail="Start the eBay sign-in from Card Lister first, then paste the code eBay shows you.",
-                )
             await exchange_code_via_broker(code)
         else:
             await exchange_code_for_tokens(code)

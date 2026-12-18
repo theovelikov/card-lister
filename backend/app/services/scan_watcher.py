@@ -42,6 +42,7 @@ from app.services.identification.card_back import is_card_back_file
 from app.services.orientation import orient_scan
 from app.services.retry import call_with_retries
 from app.services.scan_image_prep import (
+    SCAN_IMAGE_EXTENSIONS,
     convert_heic_to_jpeg,
     save_enhanced_preview,
     save_enhanced_preview_from_image,
@@ -106,6 +107,14 @@ def stop_watcher(slot: int) -> None:
 def stop_all_watchers() -> None:
     for slot in range(NUM_WATCHER_SLOTS):
         stop_watcher(slot)
+
+
+_DEFAULT_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".tiff", ".tif", ".bmp", ".heic", ".heif"})
+
+
+def allowed_extensions(requested: set[str] | None) -> set[str]:
+    normalized = {f".{ext.strip().lower().lstrip('.')}" for ext in requested or () if ext.strip().strip(".")}
+    return (normalized & SCAN_IMAGE_EXTENSIONS) or set(_DEFAULT_EXTENSIONS)
 
 
 # ---------------------------------------------------------------------------
@@ -202,16 +211,7 @@ class ScanWatcher:
         self._language = language
         self._game = game
         self._move_processed = move_processed
-        self._image_extensions = image_extensions or {
-            ".jpg",
-            ".jpeg",
-            ".png",
-            ".tiff",
-            ".tif",
-            ".bmp",
-            ".heic",
-            ".heif",
-        }
+        self._image_extensions = allowed_extensions(image_extensions)
 
         self._observer: Observer | None = None
         self._pending: dict[str, set[Path]] = {}  # subfolder -> set of paths
@@ -292,19 +292,15 @@ class ScanWatcher:
         try:
             found: dict[str, list[Path]] = {}
             for item in self._watch_dir.iterdir():
-                if item.is_dir() and not item.name.startswith((".", "_")):
+                if item.is_dir() and not item.is_symlink() and not item.name.startswith((".", "_")):
                     subfolder = item.name
-                    raw_files = [
-                        f for f in item.iterdir() if f.is_file() and f.suffix.lower() in self._image_extensions
-                    ]
+                    raw_files = [f for f in item.iterdir() if self._accepts(f)]
                     files = self._resolve_duplicate_names(subfolder, raw_files)
                     if files:
                         found[subfolder] = sorted(files, key=_natural_sort_key)
 
             # Also check root-level files
-            raw_root_files = [
-                f for f in self._watch_dir.iterdir() if f.is_file() and f.suffix.lower() in self._image_extensions
-            ]
+            raw_root_files = [f for f in self._watch_dir.iterdir() if self._accepts(f)]
             root_files = self._resolve_duplicate_names("Unsorted", raw_root_files)
             if root_files:
                 found["Unsorted"] = sorted(root_files, key=_natural_sort_key)
@@ -323,10 +319,22 @@ class ScanWatcher:
         except Exception:
             logger.exception("Initial scan failed")
 
+    def _accepts(self, path: Path) -> bool:
+        if path.suffix.lower() not in self._image_extensions:
+            return False
+        try:
+            if path.is_symlink() or not path.is_file():
+                return False
+            return path.resolve().is_relative_to(self._watch_dir.resolve())
+        except OSError:
+            return False
+
     # -- internal event handling ---------------------------------------------
 
     def _on_new_file(self, path: Path) -> None:
         """Called by the event handler when a new image file appears."""
+        if not self._accepts(path):
+            return
         # Determine subfolder.  Files directly in the root use "Unsorted".
         try:
             relative = path.relative_to(self._watch_dir)
@@ -421,7 +429,7 @@ class ScanWatcher:
         held_front = getattr(self, "_unpaired_fronts", {}).pop(subfolder, None)
         if held_front is not None and held_front.exists():
             files = [held_front, *files]
-        files = list(dict.fromkeys(files))
+        files = [f for f in dict.fromkeys(files) if self._accepts(f)]
 
         # Filter out already-processed files; rename duplicates from scanner numbering resets
         new_files = self._resolve_duplicate_names(subfolder, files)
@@ -520,6 +528,7 @@ class ScanWatcher:
 
         cards: list[dict] = [None] * len(pairs)  # type: ignore[list-item]
         identified_count = 0
+        undecodable: set[int] = set()
         id_lock = threading.Lock()
         estimate_enabled = estimation_enabled()
         finish_enabled = finish_estimation.estimation_enabled()
@@ -567,8 +576,11 @@ class ScanWatcher:
             front_dest = uploads_dir / front_path.name
             if front_img is not None:
                 save_enhanced_preview_from_image(front_img, front_path, front_dest)
-            else:
-                save_enhanced_preview(front_path, front_dest)
+            elif not save_enhanced_preview(front_path, front_dest):
+                logger.warning("Skipping %s: not a readable image", front_path.name)
+                with id_lock:
+                    undecodable.add(i)
+                return
             front_preview = f"/uploads/watcher/{self._prefix}/{subfolder}/{front_path.name}"
 
             # Decode the back once and share it between the enhanced preview
@@ -584,9 +596,8 @@ class ScanWatcher:
                 back_dest = uploads_dir / back_path.name
                 if back_img is not None:
                     save_enhanced_preview_from_image(back_img, back_path, back_dest)
-                else:
-                    save_enhanced_preview(back_path, back_dest)
-                back_preview = f"/uploads/watcher/{self._prefix}/{subfolder}/{back_path.name}"
+                if back_img is not None or save_enhanced_preview(back_path, back_dest):
+                    back_preview = f"/uploads/watcher/{self._prefix}/{subfolder}/{back_path.name}"
 
             def _attempt() -> dict:
                 image = front_img if front_img is not None else Image.open(front_path).convert("RGB")
@@ -701,9 +712,14 @@ class ScanWatcher:
         # retried on the next scan instead of being permanently stuck as errors.
         for i, (front, back) in enumerate(pairs):
             card_dict = cards[i]
-            if card_dict is None:
+            if card_dict is None and i not in undecodable:
                 continue
-            status = "success" if card_dict.get("status") == "identified" else "error"
+            if card_dict is None:
+                status = "unreadable"
+            elif card_dict.get("status") == "identified":
+                status = "success"
+            else:
+                status = "error"
             for fp in [front] + ([back] if back else []):
                 try:
                     fhash = watcher_db.file_hash(fp)
@@ -944,14 +960,10 @@ class _ScanEventHandler(FileSystemEventHandler):
     def on_created(self, event):
         if event.is_directory:
             return
-        path = Path(event.src_path)
-        if path.suffix.lower() in self._watcher._image_extensions:
-            self._watcher._on_new_file(path)
+        self._watcher._on_new_file(Path(event.src_path))
 
     def on_moved(self, event):
         # Some scanners write to a temp file then rename
         if event.is_directory:
             return
-        path = Path(event.dest_path)
-        if path.suffix.lower() in self._watcher._image_extensions:
-            self._watcher._on_new_file(path)
+        self._watcher._on_new_file(Path(event.dest_path))

@@ -112,3 +112,39 @@ def test_endpoint_missing_slot_404(app_client, scan_store):
 def test_endpoint_rejects_bad_side(app_client, scan_store):
     resp = app_client.get("/api/inventory/scan-preview", params={"location": "Box3-8-1", "side": "sideways"})
     assert resp.status_code == 422
+
+
+@pytest.fixture
+def hostile_store(tmp_path, monkeypatch):
+    db_path = tmp_path / "session_store.db"
+    previews = {
+        "Bad-1": "data:text/html;base64," + base64.b64encode(b"<script>alert(1)</script>").decode(),
+        "Bad-2": "data:image/svg+xml;base64," + base64.b64encode(b"<svg onload='alert(1)'/>").decode(),
+        "Bad-3": "/uploads/../ebay_tokens_production.json",
+        "Bad-4": "https://evil.example/x.png",
+        "Bad-5": "/api/app/backup",
+    }
+    conn = sqlite3.connect(db_path)
+    conn.execute("CREATE TABLE session_store (id TEXT, user_id TEXT, data TEXT NOT NULL)")
+    cards = [
+        {"id": f"card-{n}", "preview": preview, "storage": {"locationLabel": label.split("-")[0], "position": n}}
+        for n, (label, preview) in enumerate(previews.items(), start=1)
+    ]
+    conn.execute("INSERT INTO session_store VALUES (?, ?, ?)", ("s1", "u1", json.dumps({"cards": cards})))
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(scan_preview_index, "_DB_PATH", db_path)
+    monkeypatch.setattr(scan_preview_index, "_cache", {"mtime": None, "index": {}})
+    return [f"Bad-{n}" for n in range(1, len(previews) + 1)]
+
+
+def test_endpoint_refuses_non_image_and_escaping_previews(app_client, hostile_store):
+    for location in hostile_store:
+        resp = app_client.get("/api/inventory/scan-preview", params={"location": location}, follow_redirects=False)
+        assert resp.status_code == 404, location
+
+
+def test_endpoint_image_bytes_are_sandboxed(app_client, scan_store):
+    resp = app_client.get("/api/inventory/scan-preview", params={"location": "Box A-7"})
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    assert resp.headers["content-security-policy"].startswith("sandbox")

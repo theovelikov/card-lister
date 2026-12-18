@@ -33,6 +33,20 @@ describe("DropZone", () => {
     expect(onFiles).toHaveBeenCalledWith([imageFile]);
   });
 
+  it("keeps only scan formats the server stores", () => {
+    const onFiles = vi.fn();
+    const { getByText } = render(<DropZone onFiles={onFiles} />);
+
+    const dropZone = getByText("Drag & drop card scans here").closest("div[class]")!;
+    const kept = [createImageFile("a.JPG"), createImageFile("b.heic"), createImageFile("c.tiff")];
+    const svg = new File(["<svg/>"], "card.svg", { type: "image/svg+xml" });
+    const gif = new File(["gif"], "card.gif", { type: "image/gif" });
+
+    fireEvent.drop(dropZone, { dataTransfer: makeDataTransfer([...kept, svg, gif]) });
+
+    expect(onFiles).toHaveBeenCalledWith(kept);
+  });
+
   it("does not call onFiles when only non-image files are dropped", () => {
     const onFiles = vi.fn();
     const { getByText } = render(<DropZone onFiles={onFiles} />);

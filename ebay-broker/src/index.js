@@ -42,7 +42,7 @@ function escapeHtml(text) {
 }
 
 function page(title, body) {
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;color:#1f2328;background:#fff}@media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}textarea{color:inherit;background:transparent}}textarea{width:100%;font:13px ui-monospace,monospace;padding:.5rem}</style></head><body><h1>${escapeHtml(title)}</h1>${body}</body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;color:#1f2328;background:#fff}@media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}}</style></head><body><h1>${escapeHtml(title)}</h1>${body}</body></html>`;
   return new Response(html, {
     status: 200,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
@@ -94,23 +94,20 @@ function appCallback(port, params) {
 
 function callback(url) {
   const decoded = decodeState(url.searchParams.get("state"));
-  const code = url.searchParams.get("code");
-  const declined = url.searchParams.has("declined") || url.searchParams.has("error") || !code;
-  if (declined) {
-    const reported = url.searchParams.get("error") ?? "";
-    const error = ERROR_PATTERN.test(reported) ? reported : "access_denied";
-    if (decoded) return appCallback(decoded.port, new URLSearchParams({ error, state: decoded.state }));
+  if (!decoded) {
     return page(
-      "eBay sign-in was cancelled",
-      "<p>Card Lister was not connected to eBay. You can close this tab and try again from Card Lister.</p>"
+      "Start from Card Lister",
+      "<p>Card Lister was not connected to eBay. Open Card Lister, go to Settings → eBay Account and sign in from there.</p>"
     );
   }
+  const code = url.searchParams.get("code");
+  if (url.searchParams.has("declined") || url.searchParams.has("error") || !code) {
+    const reported = url.searchParams.get("error") ?? "";
+    const error = ERROR_PATTERN.test(reported) ? reported : "access_denied";
+    return appCallback(decoded.port, new URLSearchParams({ error, state: decoded.state }));
+  }
   if (!TOKEN_PATTERN.test(code)) throw new HttpError(400, "invalid_request", "code is malformed");
-  if (decoded) return appCallback(decoded.port, new URLSearchParams({ code, state: decoded.state }));
-  return page(
-    "Almost done",
-    `<p>Copy this code and paste it into Card Lister under Settings → eBay Account.</p><textarea rows="5" readonly onclick="this.select()">${escapeHtml(code)}</textarea>`
-  );
+  return appCallback(decoded.port, new URLSearchParams({ code, state: decoded.state }));
 }
 
 async function readJson(request) {

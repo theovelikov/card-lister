@@ -1,3 +1,4 @@
+import json
 from unittest.mock import Mock, patch
 
 from app.services import cardkingdom_buylist
@@ -134,7 +135,7 @@ def _pricelist_response(status_code=200, last_modified="Mon, 03 Aug 2026 23:54:4
 def test_catalog_reuses_the_disk_snapshot_after_a_restart(tmp_path):
     """A fresh process must not re-download the 67 MB pricelist."""
     with (
-        patch.object(cardkingdom_buylist, "CACHE_PATH", tmp_path / "pricelist.pkl"),
+        patch.object(cardkingdom_buylist, "CACHE_PATH", tmp_path / "pricelist.json"),
         patch.object(cardkingdom_buylist, "_cache", None),
         patch("app.services.cardkingdom_buylist.requests.get", return_value=_pricelist_response()) as get,
     ):
@@ -151,7 +152,7 @@ def test_catalog_reuses_the_disk_snapshot_after_a_restart(tmp_path):
 
 def test_stale_snapshot_revalidates_conditionally(tmp_path):
     """Past the TTL we ask with If-Modified-Since; a 304 keeps the cached list."""
-    cache_path = tmp_path / "pricelist.pkl"
+    cache_path = tmp_path / "pricelist.json"
     with (
         patch.object(cardkingdom_buylist, "CACHE_PATH", cache_path),
         patch.object(cardkingdom_buylist, "_cache", None),
@@ -174,6 +175,31 @@ def test_stale_snapshot_revalidates_conditionally(tmp_path):
 
     assert get.call_args.kwargs["headers"]["If-Modified-Since"] == "Mon, 03 Aug 2026 23:54:47 GMT"
     assert catalog.by_scryfall[("printing-uuid", False)]
+
+
+def test_legacy_pickle_cache_is_deleted_without_being_loaded(tmp_path):
+    cache_path = tmp_path / "cardkingdom_pricelist.json"
+    legacy = tmp_path / "cardkingdom_pricelist.pkl"
+    legacy.write_bytes(b"cos\nsystem\n(S'touch pwned'\ntR.")
+    with (
+        patch.object(cardkingdom_buylist, "CACHE_PATH", cache_path),
+        patch("pickle.load", side_effect=AssertionError("pickle must never be loaded")),
+    ):
+        assert cardkingdom_buylist._load_snapshot() is None
+    assert not legacy.exists()
+
+
+def test_snapshot_cache_is_plain_json(tmp_path):
+    cache_path = tmp_path / "cardkingdom_pricelist.json"
+    snapshot = cardkingdom_buylist.Snapshot(
+        meta={"created_at": "x"}, products=_catalog()["data"], last_modified="Mon", fetched_at=12.5
+    )
+    with patch.object(cardkingdom_buylist, "CACHE_PATH", cache_path):
+        cardkingdom_buylist._save_snapshot(snapshot)
+        assert json.loads(cache_path.read_text())["products"][0]["id"] == 123
+        assert cardkingdom_buylist._load_snapshot() == snapshot
+        cache_path.write_text("not json")
+        assert cardkingdom_buylist._load_snapshot() is None
 
 
 def test_multiple_products_for_same_printing_are_ambiguous():

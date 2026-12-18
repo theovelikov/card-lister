@@ -32,6 +32,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 from app.db import credits_db
+from app.services import dev_mode
 from app.services.listing_credits.accounting import relist_cost_in_cycle
 from app.services.listing_credits.cycle import format_ebay_ts, parse_ebay_ts
 from app.services.listing_credits.settings import (
@@ -328,6 +329,8 @@ async def run_credit_relist(
 
 async def maybe_run_credit_relist() -> dict | None:
     """Run the relist job at most once per cycle, when enabled."""
+    if not dev_mode.is_enabled():
+        return None
     cfg = await asyncio.to_thread(load_settings)
     if not cfg.relist_enabled:
         return None

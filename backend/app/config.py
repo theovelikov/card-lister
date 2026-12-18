@@ -23,6 +23,7 @@ DATA_DIR = _env_dir("CARDLISTER_DATA_DIR") or _REPO_DATA_DIR
 RESOURCE_DIR = _env_dir("CARDLISTER_RESOURCE_DIR")
 FRONTEND_DIR = _env_dir("CARDLISTER_FRONTEND_DIR") or _BACKEND_DIR.parent / "frontend" / "dist"
 DESKTOP = os.environ.get("CARDLISTER_DESKTOP", "").strip() == "1"
+SESSION_TOKEN = os.environ.get("CARDLISTER_SESSION_TOKEN", "").strip()
 
 apply_pending_restore(DATA_DIR)
 
@@ -199,6 +200,10 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def allowed_cors_origins() -> list[str]:
+    return [] if DESKTOP else settings.cors_origins
 
 
 def load_persisted_settings() -> None:

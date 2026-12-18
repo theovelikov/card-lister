@@ -59,6 +59,12 @@ def test_login_400_if_no_credentials(app_client):
 # ---------- GET /api/auth/ebay/callback ----------
 
 
+def _state() -> str:
+    from app.services import ebay_broker
+
+    return ebay_broker.new_state()
+
+
 def test_callback_exchanges_code(app_client):
     mock_exchange = AsyncMock()
     mock_settings = MagicMock()
@@ -70,26 +76,27 @@ def test_callback_exchanges_code(app_client):
     ):
         resp = app_client.get(
             "/api/auth/ebay/callback",
-            params={"code": "auth-code-123"},
+            params={"code": "auth-code-123", "state": _state()},
             follow_redirects=False,
         )
 
-    assert resp.status_code == 307
-    assert "ebay_connected=true" in resp.headers["location"]
+    assert resp.status_code == 302
+    assert "/settings/ebay?ebay_connected=true" in resp.headers["location"]
     mock_exchange.assert_awaited_once_with("auth-code-123")
 
 
-def test_callback_error_returns_400(app_client):
+def test_callback_error_redirects_with_message(app_client):
     mock_exchange = AsyncMock(side_effect=RuntimeError("Token exchange failed"))
 
     with patch("app.routers.auth.exchange_code_for_tokens", mock_exchange):
         resp = app_client.get(
             "/api/auth/ebay/callback",
-            params={"code": "bad-code"},
+            params={"code": "bad-code", "state": _state()},
+            follow_redirects=False,
         )
 
-    assert resp.status_code == 400
-    assert "Token exchange failed" in resp.json()["detail"]
+    assert resp.status_code == 302
+    assert "Token+exchange+failed" in resp.headers["location"]
 
 
 # ---------- POST /api/auth/ebay/exchange-code ----------
@@ -104,7 +111,7 @@ def test_exchange_code_success(app_client):
     ):
         resp = app_client.post(
             "/api/auth/ebay/exchange-code",
-            json={"code": "manual-code-456"},
+            json={"code": "manual-code-456", "state": _state()},
         )
 
     assert resp.status_code == 200

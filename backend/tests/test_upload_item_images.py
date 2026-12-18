@@ -44,7 +44,7 @@ async def test_local_image_urls_get_uploaded_and_replaced(tmp_path):
         return f"https://i.ebayimg.com/{filename}"
 
     with (
-        patch("app.services.ebay_inventory_primitives._UPLOADS_DIR", tmp_path),
+        patch("app.infrastructure.local_images.UPLOADS_DIR", tmp_path),
         patch("app.services.ebay_inventory_primitives.upload_image", AsyncMock(side_effect=fake_upload)),
     ):
         item = _make_item(image_urls=["/uploads/img_0131.png", "https://images.pokemontcg.io/sm4/84_hires.png"])
@@ -83,7 +83,7 @@ async def test_hosted_url_keeps_its_place_ahead_of_an_uploaded_one(tmp_path):
 
     catalog = "https://images.pokemontcg.io/sm4/84_hires.png"
     with (
-        patch("app.services.ebay_inventory_primitives._ASSETS_DIR", tmp_path),
+        patch("app.infrastructure.local_images.ASSETS_DIR", tmp_path),
         patch("app.services.ebay_inventory_primitives.upload_image", AsyncMock(side_effect=fake_upload)),
     ):
         item = _make_item(image_urls=[catalog, "/assets/card_back_pokemon.jpg"])

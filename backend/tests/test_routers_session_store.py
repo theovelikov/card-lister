@@ -206,7 +206,7 @@ class TestRotatePreview:
         img = Image.new("RGB", (80, 40), "white")
         img.putpixel((0, 0), (255, 0, 0))
         img.save(path)
-        with patch("app.routers.session_store.DATA_DIR", tmp_path):
+        with patch("app.infrastructure.local_images.UPLOADS_DIR", tmp_path / "uploads"):
             yield path
 
     def test_rotates_full_res_file_in_place(self, store_client, scan):
@@ -279,7 +279,7 @@ class TestScanCardQuad:
         img = Image.new("RGB", (520, 600), (12, 12, 12))
         img.paste(Image.new("RGB", (400, 560), (230, 225, 215)), (60, 20))
         img.save(path)
-        with patch("app.routers.session_store.DATA_DIR", tmp_path):
+        with patch("app.infrastructure.local_images.UPLOADS_DIR", tmp_path / "uploads"):
             yield path
 
     def test_returns_card_quad(self, store_client, card_scan):
@@ -363,7 +363,7 @@ class TestScanMatchAlignment:
         other.save(images / "other.png")
 
         with (
-            patch("app.routers.session_store.DATA_DIR", tmp_path),
+            patch("app.infrastructure.local_images.UPLOADS_DIR", tmp_path / "uploads"),
             patch("app.routers.card_images.CACHE_DIR", images),
         ):
             yield

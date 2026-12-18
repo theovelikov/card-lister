@@ -37,6 +37,7 @@ import logging
 from datetime import UTC, date, datetime, timedelta
 
 from app.db import credits_db
+from app.services import dev_mode
 from app.services.listing_credits.accounting import renewals_in_cycle
 from app.services.listing_credits.cycle import format_ebay_ts, local_date, parse_ebay_ts
 from app.services.listing_credits.settings import (
@@ -517,6 +518,8 @@ async def _end_targets(targets: list[dict], *, cycle: str) -> tuple[int, int]:
 
 async def maybe_run_credit_guard() -> dict | None:
     """Run the guard if it's enabled and hasn't run in the last few hours."""
+    if not dev_mode.is_enabled():
+        return None
     cfg = await asyncio.to_thread(load_settings)
     if not cfg.guard_enabled:
         return None

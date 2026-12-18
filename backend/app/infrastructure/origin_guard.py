@@ -10,10 +10,14 @@ def _normalize(origin: str) -> str:
     return origin.strip().rstrip("/").lower()
 
 
-def is_trusted_origin(origin: str, own_origin: str, cors_origins: list[str], tailnet_host: str) -> bool:
+def is_trusted_origin(
+    origin: str, own_origin: str, cors_origins: list[str], tailnet_host: str, *, desktop: bool = False
+) -> bool:
     normalized = _normalize(origin)
     if normalized == _normalize(own_origin):
         return True
+    if desktop:
+        return False
     trusted = {_normalize(entry) for entry in cors_origins}
     if "*" in trusted or normalized in trusted:
         return True

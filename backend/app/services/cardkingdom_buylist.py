@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
+import contextlib
+import json
 import logging
-import pickle
 import re
 import threading
 import time
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 import requests
 
 from app.config import DATA_DIR
 from app.db.database import get_connection
+from app.infrastructure.atomic_file import atomic_write_text
 from app.models.card import EbayListingItem
 from app.services.cardkingdom_export import is_english
 
@@ -26,7 +28,7 @@ CACHE_TTL_SECONDS = 15 * 60
 # Past the TTL a cached list is refreshed in the background and still served, so
 # a preflight never waits on the 67 MB download. Past this age it isn't served.
 CACHE_MAX_AGE_SECONDS = 24 * 60 * 60
-CACHE_PATH = DATA_DIR / "cardkingdom_pricelist.pkl"
+CACHE_PATH = DATA_DIR / "cardkingdom_pricelist.json"
 
 # The pricelist is a 67 MB JSON of ~150k products; only these fields are read
 # below, so the on-disk snapshot keeps just them (27 MB, 0.1 s to load).
@@ -73,23 +75,27 @@ def _bool(value) -> bool:
 
 
 def _load_snapshot() -> Snapshot | None:
+    with contextlib.suppress(OSError):
+        CACHE_PATH.with_suffix(".pkl").unlink(missing_ok=True)
     if not CACHE_PATH.exists():
         return None
     try:
-        with CACHE_PATH.open("rb") as fh:
-            snapshot = pickle.load(fh)
-        return snapshot if isinstance(snapshot, Snapshot) and snapshot.products else None
+        data = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+        snapshot = Snapshot(
+            meta=dict(data["meta"]),
+            products=[dict(product) for product in data["products"]],
+            last_modified=str(data["last_modified"]) if data.get("last_modified") else None,
+            fetched_at=float(data["fetched_at"]),
+        )
     except Exception:
         logger.warning("Ignoring unreadable Card Kingdom pricelist cache", exc_info=True)
         return None
+    return snapshot if snapshot.products else None
 
 
 def _save_snapshot(snapshot: Snapshot) -> None:
     try:
-        tmp = CACHE_PATH.with_suffix(".tmp")
-        with tmp.open("wb") as fh:
-            pickle.dump(snapshot, fh, protocol=pickle.HIGHEST_PROTOCOL)
-        tmp.replace(CACHE_PATH)
+        atomic_write_text(CACHE_PATH, json.dumps(asdict(snapshot), separators=(",", ":")))
     except Exception:
         logger.warning("Could not persist Card Kingdom pricelist cache", exc_info=True)
 

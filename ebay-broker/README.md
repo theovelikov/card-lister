@@ -7,7 +7,7 @@ secret: turning a sign-in code into tokens, and refreshing an access token. It s
 | Endpoint | What it does |
 | --- | --- |
 | `GET /ebay/login?port=<1024-65535>&state=<opaque>` | Sends the browser to eBay's consent page. |
-| `GET /ebay/callback` | eBay's redirect target. Sends the code back to the app at `http://127.0.0.1:<port>/api/auth/ebay/broker-callback`. If there is no port, shows the code so the user can paste it. |
+| `GET /ebay/callback` | eBay's redirect target. Sends the code back to the app at `http://127.0.0.1:<port>/api/auth/ebay/broker-callback` with the app's one-time state. Without a valid state it shows a "start from Card Lister" page and never displays the code. |
 | `POST /ebay/token` `{"code": "..."}` | Exchanges the code with eBay and returns eBay's JSON as-is. |
 | `POST /ebay/refresh` `{"refresh_token": "...", "scope": "..."?}` | Refreshes an access token and returns eBay's JSON as-is. |
 
@@ -40,16 +40,16 @@ Call it `<worker>` below. Until step 2 is done the Worker answers 503 `not_confi
 4. Save. eBay shows the redirect's name (it looks like `Your_Name-YourName-CardLi-abcdef`). That is the RuName:
    store it with `npx wrangler secret put EBAY_RU_NAME` (run inside `ebay-broker/`; it takes effect immediately).
 
-## 3. Turn it on for every installed app
+## 3. Turn it on in a release
 
-Set the Worker URL in `site/config.json` and push it to the GitHub Pages site:
+The broker address is pinned in the app, so a changed website can never redirect sign-ins or refresh tokens. Set
+`PINNED_BROKER_URL` in `backend/app/services/ebay_broker.py` to `<worker>` and cut a new release. Apps never fetch the
+broker address from the network.
 
-```json
-{ "ebay_broker_url": "<worker>" }
-```
+Broker tokens remember the broker that issued them and refresh only there. If the pinned address changes, users
+sign in to eBay again.
 
-Apps read that file at most once a day, so no new release is needed. To try a broker locally, start the backend with
-`CARDLISTER_EBAY_BROKER_URL=<worker>`.
+To try a broker locally, start the backend with `CARDLISTER_EBAY_BROKER_URL=<worker>`.
 
 ## Tests
 

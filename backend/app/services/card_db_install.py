@@ -19,6 +19,8 @@ from app.infrastructure.atomic_file import atomic_write_text
 logger = logging.getLogger(__name__)
 
 DEFAULT_URL = "https://github.com/theovelikov/card-lister/releases/download/card-db-v1/cards.db.zst"
+DEFAULT_SHA256 = "73258105580beda2fe29226717eeeca8edaab5a55b61921cb578051777b9a2cc"
+DEFAULT_SIZE = 213_241_180
 _CHUNK = 1024 * 1024
 
 _lock = threading.Lock()
@@ -102,7 +104,7 @@ def _run(url: str) -> None:
     _notify_installed()
 
 
-def _download(url: str, dest: Path) -> str:
+def _download(url: str, dest: Path, max_bytes: int | None) -> str:
     chunks, total = open_stream(url)
     _update(state="downloading", bytes_done=0, bytes_total=total)
     digest = hashlib.sha256()
@@ -111,6 +113,8 @@ def _download(url: str, dest: Path) -> str:
         for chunk in chunks:
             if not chunk:
                 continue
+            if max_bytes is not None and done + len(chunk) > max_bytes:
+                raise CardDbInstallError("Card database download is larger than expected. Please try again.")
             fh.write(chunk)
             digest.update(chunk)
             done += len(chunk)
@@ -194,8 +198,11 @@ def install(url: str) -> None:
     download_path = DATA_DIR / "cards.db.zst.download"
     staging_path = DATA_DIR / "cards.db.installing"
     try:
-        expected = fetch_text(f"{url}.sha256").split()[0].strip().lower()
-        actual = _download(url, download_path)
+        if url == DEFAULT_URL:
+            expected, max_bytes = DEFAULT_SHA256, DEFAULT_SIZE
+        else:
+            expected, max_bytes = fetch_text(f"{url}.sha256").split()[0].strip().lower(), None
+        actual = _download(url, download_path, max_bytes)
         _update(state="verifying")
         if actual != expected:
             raise CardDbInstallError("Card database download is corrupt (checksum mismatch). Please try again.")

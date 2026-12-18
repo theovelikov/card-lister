@@ -122,17 +122,18 @@ class TestEbayTokens:
 class TestGetAuthorizationUrl:
     def test_contains_client_id(self):
         with _mock_settings():
-            url = get_authorization_url()
+            url = get_authorization_url("st4te")
         assert "test-client-id" in url
+        assert "state=st4te" in url
 
     def test_contains_redirect_uri(self):
         with _mock_settings():
-            url = get_authorization_url()
+            url = get_authorization_url("st4te")
         assert "test-ru-name" in url
 
     def test_uses_sandbox_url(self):
         with _mock_settings():
-            url = get_authorization_url()
+            url = get_authorization_url("st4te")
         assert "sandbox.ebay.com" in url
 
 

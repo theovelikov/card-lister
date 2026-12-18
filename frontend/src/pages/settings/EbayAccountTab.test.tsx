@@ -71,7 +71,7 @@ describe("eBay account tab", () => {
     expect(logins.length).toBe(2);
   }, 10_000);
 
-  it("accepts a pasted code from the broker's fallback page", async () => {
+  it("accepts the pasted sign-in address when the redirect back fails", async () => {
     const user = userEvent.setup();
     const fetchMock = renderTab(
       [ebayInfo({ broker_available: true, mode: "broker" })],
@@ -80,12 +80,13 @@ describe("eBay account tab", () => {
         { connected: true, sandbox: false, username: "card_seller_1" },
       ]
     );
-    await user.click(await screen.findByRole("button", { name: /code to paste/i }, { timeout: 4000 }));
-    await user.type(screen.getByRole("textbox", { name: /sign-in code/i }), "v^1.1#code");
-    await user.click(screen.getByRole("button", { name: /connect with code/i }));
+    const address = "http://127.0.0.1:47615/api/auth/ebay/broker-callback?code=v%5E1.1&state=abc";
+    await user.click(await screen.findByRole("button", { name: /didn't come back/i }, { timeout: 4000 }));
+    await user.type(screen.getByRole("textbox", { name: /sign-in address/i }), address);
+    await user.click(screen.getByRole("button", { name: /^connect$/i }));
     expect(await screen.findByText("Connected as card_seller_1")).toBeInTheDocument();
     const exchange = fetchMock.mock.calls.find(([url]) => url.endsWith("/auth/ebay/exchange-code"));
-    expect(exchange?.[1]?.body).toBe(JSON.stringify({ code: "v^1.1#code" }));
+    expect(exchange?.[1]?.body).toBe(JSON.stringify({ code: address }));
   });
 
   it("keeps the developer-keys form as the main path without a broker", async () => {

@@ -263,7 +263,7 @@ class TestSaveEnhancedPreviewFromImage:
         # Stored as JPEG under the scan's .png name; the raw scan stays lossless.
         assert PILImage.open(dest_img_variant).format == "JPEG"
 
-    def test_falls_back_to_copy_on_enhance_failure(self, tmp_path, monkeypatch):
+    def test_falls_back_to_unenhanced_pixels_on_enhance_failure(self, tmp_path, monkeypatch):
         from PIL import Image as PILImage
 
         import app.services.scan_image_prep as prep
@@ -277,4 +277,16 @@ class TestSaveEnhancedPreviewFromImage:
         monkeypatch.setattr(prep, "normalize_scan", boom)
         dest = tmp_path / "out.png"
         prep.save_enhanced_preview_from_image(PILImage.open(src).convert("RGB"), src, dest)
-        assert dest.read_bytes() == src.read_bytes()
+        with PILImage.open(dest) as out:
+            assert out.format == "JPEG"
+            assert out.size == (10, 10)
+            assert out.getpixel((5, 5)) == (255, 255, 255)
+
+    def test_undecodable_source_writes_nothing(self, tmp_path):
+        import app.services.scan_image_prep as prep
+
+        src = tmp_path / "scan.png"
+        src.write_bytes(b"<html><script>alert(1)</script></html>")
+        dest = tmp_path / "out.png"
+        assert prep.save_enhanced_preview(src, dest) is False
+        assert not dest.exists()

@@ -1,10 +1,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow, Menu, dialog, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, session, shell } = require("electron");
 const { readConfig, writeConfig } = require("./config");
 const { dataFolderFor } = require("./dataFolder");
 const { RotatingLog } = require("./log");
 const { startBackend, waitForHealth, stopBackend } = require("./backend");
+const { installSessionCookie, newSessionToken } = require("./session");
 const { checkForUpdates, scheduleUpdateChecks } = require("./updates");
 
 let log;
@@ -225,8 +226,10 @@ async function boot() {
     if (externalUrl) {
       appUrl = externalUrl.replace(/\/+$/, "");
     } else {
-      backend = await startBackend({ dataDir, log });
+      const sessionToken = newSessionToken();
+      backend = await startBackend({ dataDir, log, sessionToken });
       appUrl = backend.url;
+      await installSessionCookie(session.defaultSession.cookies, appUrl, sessionToken);
     }
     await waitForHealth(appUrl, backend?.child);
   } catch (err) {

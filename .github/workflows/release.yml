@@ -153,6 +153,8 @@ jobs:
       - name: Create or update release
         run: |
           ls -la assets
+          (cd assets && sha256sum CardLister-mac-arm64.dmg CardLister-mac-x64.dmg CardLister-win-x64.exe CardLister-linux-x86_64.AppImage > SHA256SUMS.txt)
+          cat assets/SHA256SUMS.txt
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             gh release create "$TAG" --title "Card Lister ${TAG#v}" --generate-notes --verify-tag
           fi
@@ -161,4 +163,5 @@ jobs:
             assets/CardLister-mac-x64.dmg \
             assets/CardLister-win-x64.exe \
             assets/CardLister-linux-x86_64.AppImage \
+            assets/SHA256SUMS.txt \
             --clobber

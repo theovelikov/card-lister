@@ -227,9 +227,13 @@ def store_scan(user_id: str, session_id: str, index: int, filename: str, data: b
     chunking it. Front/back pairing and chaos-sort slots are derived from it, so
     they never depend on the order chunks happen to arrive in.
     """
+    from app.services.scan_image_prep import is_scan_image_name
+
+    name = f"{index:06d}__{_safe(Path(filename).name)}"
+    if not is_scan_image_name(name):
+        raise ValueError(f"Not a supported scan image: {Path(filename).name}")
     raw_dir = _raw_dir(user_id, session_id)
     raw_dir.mkdir(parents=True, exist_ok=True)
-    name = f"{index:06d}__{_safe(Path(filename).name)}"
     dest = (raw_dir / name).resolve()
     if not dest.is_relative_to(raw_dir.resolve()):
         raise ValueError(f"Refusing to write outside the session directory: {filename}")
@@ -469,8 +473,10 @@ def _identify_card(
     front_dest = preview_dir / front_path.name
     if front_img is not None:
         save_enhanced_preview_from_image(front_img, front_path, front_dest)
-    else:
-        save_enhanced_preview(front_path, front_dest)
+    elif not save_enhanced_preview(front_path, front_dest):
+        logger.error("Scan for card %s in session %s is not a readable image", card.get("id"), session_id)
+        card["status"] = "error"
+        return card
     card["preview"] = _url(user_id, session_id, front_path.name, raw=False)
 
     back_img = None
@@ -482,9 +488,8 @@ def _identify_card(
         back_dest = preview_dir / back_path.name
         if back_img is not None:
             save_enhanced_preview_from_image(back_img, back_path, back_dest)
-        else:
-            save_enhanced_preview(back_path, back_dest)
-        card["backPreview"] = _url(user_id, session_id, back_path.name, raw=False)
+        if back_img is not None or save_enhanced_preview(back_path, back_dest):
+            card["backPreview"] = _url(user_id, session_id, back_path.name, raw=False)
 
     set_ids = ingest.get("setIds") or None
     game = ingest.get("game", "pokemon")

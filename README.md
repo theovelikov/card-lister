@@ -8,6 +8,8 @@
 | --- | --- | --- | --- |
 | [CardLister-mac-arm64.dmg](https://github.com/theovelikov/card-lister/releases/latest/download/CardLister-mac-arm64.dmg) | [CardLister-mac-x64.dmg](https://github.com/theovelikov/card-lister/releases/latest/download/CardLister-mac-x64.dmg) | [CardLister-win-x64.exe](https://github.com/theovelikov/card-lister/releases/latest/download/CardLister-win-x64.exe) | [CardLister-linux-x86_64.AppImage](https://github.com/theovelikov/card-lister/releases/latest/download/CardLister-linux-x86_64.AppImage) |
 
+Each release lists SHA-256 checksums in [SHA256SUMS.txt](https://github.com/theovelikov/card-lister/releases/latest/download/SHA256SUMS.txt).
+
 ## What it does
 
 - **Identifies cards from scans.** Image fingerprints are matched against about 577,000 card prints: Pokémon in English, Japanese and Chinese, and Magic in a dozen languages. The app then reads the set number from the card to catch reprints that share artwork.
@@ -20,7 +22,7 @@
 
 ## Your data stays yours
 
-Everything runs locally. Card Lister stores your sessions, inventory, settings and eBay sign-in in one data folder (by default `Documents/Card Lister`). **Settings → App → Back up everything to a file** saves all of it to a single `.cardlister` file. You can restore that file on any computer. Nothing is sent anywhere except the price lookups and marketplace calls you trigger.
+Everything runs locally. Card Lister stores your sessions, inventory, settings and eBay sign-in in one data folder (by default `Documents/Card Lister`). **Settings → App → Back up everything to a file** saves your data to a single `.cardlister` file. You can restore that file on any computer. Backups leave out your eBay sign-in and developer keys, so sign in to eBay again after a restore. Nothing is sent anywhere except the price lookups and marketplace calls you trigger.
 
 ## First launch
 

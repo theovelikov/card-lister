@@ -342,8 +342,15 @@ def card_db_env(tmp_path, monkeypatch):
     monkeypatch.setattr(card_db_install, "has_cards", REAL_HAS_CARDS)
     rebuilds = []
     monkeypatch.setattr(CardIdentifier, "rebuild", classmethod(lambda cls: rebuilds.append(True)))
-    served = {"payload": payload, "sha": hashlib.sha256(payload).hexdigest()}
-    monkeypatch.setattr(card_db_install, "fetch_text", lambda url: f"{served['sha']}  cards.db.zst\n")
+    served = {"payload": payload, "sha": hashlib.sha256(payload).hexdigest(), "fetched": []}
+
+    def fetch_text(url):
+        served["fetched"].append(url)
+        return f"{served['sha']}  cards.db.zst\n"
+
+    monkeypatch.setattr(card_db_install, "fetch_text", fetch_text)
+    monkeypatch.setattr(card_db_install, "DEFAULT_SHA256", served["sha"])
+    monkeypatch.setattr(card_db_install, "DEFAULT_SIZE", len(payload))
     monkeypatch.setattr(
         card_db_install,
         "open_stream",
@@ -368,11 +375,42 @@ def test_card_db_install_happy_path(client, card_db_env):
     assert info["installed"] is True and info["card_count"] == 1 and info["version"] == "card-db-v1"
     assert card_db_env["rebuilds"] == [True]
     assert card_db_install.has_cards() is True
+    assert card_db_env["served"]["fetched"] == []
     assert not any("installing" in p.name or "download" in p.name for p in card_db_env["data"].iterdir())
 
 
-def test_card_db_install_rejects_checksum_mismatch(client, card_db_env):
+def _install_error(client) -> str | None:
+    client.post("/api/app/card-db/install")
+    card_db_install.wait(10)
+    return client.get("/api/app/card-db/status").json()["error"]
+
+
+def test_default_card_db_trusts_only_the_pinned_digest(client, card_db_env):
+    tampered = card_db_env["served"]["payload"][:-1] + b"\0"
+    card_db_env["served"]["payload"] = tampered
+    card_db_env["served"]["sha"] = hashlib.sha256(tampered).hexdigest()
+    assert "checksum" in _install_error(client)
+    assert card_db_env["served"]["fetched"] == []
+    assert card_db_install.has_cards() is False
+
+
+def test_default_card_db_stops_downloading_past_the_pinned_size(client, card_db_env, monkeypatch):
+    monkeypatch.setattr(card_db_install, "DEFAULT_SIZE", 10)
+    assert "larger than expected" in _install_error(client)
+    assert not any("download" in p.name for p in card_db_env["data"].iterdir())
+
+
+def test_custom_card_db_url_uses_its_own_checksum_file(client, card_db_env, monkeypatch):
+    monkeypatch.setenv("CARDLISTER_CARD_DB_URL", "https://mirror.example/cards.db.zst")
+    monkeypatch.setattr(card_db_install, "DEFAULT_SHA256", "0" * 64)
+    assert _install_error(client) is None
+    assert card_db_env["served"]["fetched"] == ["https://mirror.example/cards.db.zst.sha256"]
     card_db_env["served"]["sha"] = "0" * 64
+    assert "checksum" in _install_error(client)
+
+
+def test_card_db_install_rejects_checksum_mismatch(client, card_db_env, monkeypatch):
+    monkeypatch.setattr(card_db_install, "DEFAULT_SHA256", "0" * 64)
     client.post("/api/app/card-db/install")
     card_db_install.wait(10)
     status = client.get("/api/app/card-db/status").json()
@@ -436,6 +474,7 @@ def test_oauth_callback_redirects_to_own_origin_on_desktop(client, monkeypatch):
 
     monkeypatch.setattr(auth, "DESKTOP", True)
     monkeypatch.setattr(auth, "exchange_code_for_tokens", fake_exchange)
-    resp = client.get("/api/auth/ebay/callback?code=abc", follow_redirects=False)
-    assert resp.status_code in (302, 307)
-    assert resp.headers["location"] == "http://testserver/settings?ebay_connected=true"
+    state = auth.ebay_broker.new_state()
+    resp = client.get("/api/auth/ebay/callback", params={"code": "abc", "state": state}, follow_redirects=False)
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "http://testserver/settings/ebay?ebay_connected=true"

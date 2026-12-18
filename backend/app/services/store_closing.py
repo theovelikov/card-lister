@@ -6,6 +6,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
+from app.services import dev_mode
 from app.services.notifications import send_alert
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,8 @@ def save_state(state: dict) -> None:
 
 
 def close_now(now: datetime) -> Literal["moved", "closing"] | None:
+    if not dev_mode.is_enabled():
+        return None
     state = load_state()
     if not state.get("close_at") or state.get("finished_at"):
         return None
@@ -98,6 +101,8 @@ async def end_all(listings: list[dict]) -> dict:
 
 
 async def run_store_closing(now: datetime | None = None) -> dict | None:
+    if not dev_mode.is_enabled():
+        return None
     now = now or datetime.now(UTC)
     state = await asyncio.to_thread(load_state)
     close_at = state.get("close_at")

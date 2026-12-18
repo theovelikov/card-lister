@@ -6,7 +6,6 @@ in ``app.main``.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 from PIL import Image
@@ -14,6 +13,12 @@ from PIL import Image
 from app.services.preprocessing import normalize_scan
 
 HEIC_EXTENSIONS = {".heic", ".heif"}
+SCAN_IMAGE_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp", *HEIC_EXTENSIONS})
+
+
+def is_scan_image_name(name: str) -> bool:
+    return Path(name).suffix.lower() in SCAN_IMAGE_EXTENSIONS
+
 
 # 4:4:4 chroma keeps card text and set symbols sharp.
 PREVIEW_JPEG_QUALITY = 92
@@ -29,18 +34,17 @@ def convert_heic_to_jpeg(src: Path) -> Path:
     return dest
 
 
-def save_enhanced_preview(src: Path, dest: Path) -> None:
-    """Copy an image to dest with auto-contrast enhancement for previews."""
+def save_enhanced_preview(src: Path, dest: Path) -> bool:
     try:
         img = Image.open(src).convert("RGB")
     except Exception:
-        shutil.copy2(src, dest)
-        return
+        return False
     save_enhanced_preview_from_image(img, src, dest)
+    return True
 
 
 def save_enhanced_preview_from_image(img: Image.Image, src: Path, dest: Path) -> None:
-    """Enhance an already-decoded image; falls back to copying src on failure.
+    """Enhance an already-decoded image; falls back to the unenhanced pixels on failure.
 
     Always written as JPEG, even when dest keeps the scan's ``.png`` name:
     previews are what eBay gets (as JPEG anyway) and a PNG costs ~3x the disk.
@@ -50,7 +54,7 @@ def save_enhanced_preview_from_image(img: Image.Image, src: Path, dest: Path) ->
         enhanced = normalize_scan(img)
         enhanced.save(str(dest), format="JPEG", quality=PREVIEW_JPEG_QUALITY, subsampling=0)
     except Exception:
-        shutil.copy2(src, dest)
+        img.convert("RGB").save(str(dest), format="JPEG", quality=PREVIEW_JPEG_QUALITY, subsampling=0)
 
 
 _CLOCKWISE_TRANSPOSE = {

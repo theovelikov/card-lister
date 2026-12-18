@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 restore_error: str | None = None
 
-CARRY_OVER = ("cards.db", "cards.db-wal", "cards.db-shm", "card_db.json", "card_images")
+CARRY_OVER = ("cards.db", "cards.db-wal", "cards.db-shm", "card_db.json", "card_images", "dev_mode.json")
 
 
 def pending_dir(data_dir: Path) -> Path:

@@ -14,7 +14,6 @@ from app.routers import auth
 from app.services import ebay_auth, ebay_broker
 
 BROKER = "https://broker.test"
-REAL_FETCH = ebay_broker._fetch_site_config
 
 
 @pytest.fixture
@@ -36,7 +35,6 @@ def broker_env(tmp_path, monkeypatch):
     saved_modes: list[bool] = []
     monkeypatch.setattr(ebay_auth, "save_ebay_mode", saved_modes.append)
     monkeypatch.setattr(auth, "DESKTOP", True)
-    monkeypatch.setattr(ebay_broker, "_pending_states", {})
     return {"dir": tmp_path, "modes": saved_modes}
 
 
@@ -88,6 +86,7 @@ def test_broker_callback_exchanges_code_and_stores_production_tokens(client, bro
     assert json.loads(route.calls.last.request.content) == {"code": "v^1.1#i^1#code"}
     stored = json.loads((broker_env["dir"] / "ebay_tokens_production.json").read_text())
     assert stored["access_token"] == "AT" and stored["refresh_token"] == "RT" and stored["broker"] is True
+    assert stored["broker_url"] == BROKER
     assert config.settings.ebay_use_sandbox is False
     assert broker_env["modes"] == [False]
     assert ebay_auth.get_auth_status()["connected"] is True
@@ -130,7 +129,7 @@ def test_broker_callback_reports_decline_and_broker_errors(client, broker_env):
 
 def test_expired_broker_token_refreshes_through_broker(broker_env, monkeypatch):
     monkeypatch.setattr(config.settings, "ebay_use_sandbox", False)
-    _write_tokens(broker_env["dir"], "production", broker=True)
+    _write_tokens(broker_env["dir"], "production", broker=True, broker_url=BROKER)
     with respx.mock:
         route = respx.post(f"{BROKER}/ebay/refresh").respond(200, json={"access_token": "fresh", "expires_in": 7200})
         token = asyncio.run(ebay_auth.get_user_token())
@@ -142,7 +141,7 @@ def test_expired_broker_token_refreshes_through_broker(broker_env, monkeypatch):
 
 def test_broker_refresh_failure_returns_none(broker_env, monkeypatch):
     monkeypatch.setattr(config.settings, "ebay_use_sandbox", False)
-    _write_tokens(broker_env["dir"], "production", broker=True)
+    _write_tokens(broker_env["dir"], "production", broker=True, broker_url=BROKER)
     with respx.mock:
         respx.post(f"{BROKER}/ebay/refresh").mock(side_effect=httpx.ConnectError("down"))
         assert asyncio.run(ebay_auth.get_user_token()) is None
@@ -172,47 +171,36 @@ def test_app_info_reports_sign_in_mode(client, broker_env, monkeypatch):
     assert ebay["mode"] == "none" and ebay["broker_available"] is False
 
 
-def test_site_config_is_fetched_at_most_once_a_day(monkeypatch):
-    monkeypatch.setattr(ebay_broker, "_fetch_site_config", REAL_FETCH)
+def test_broker_comes_from_the_pinned_constant_not_the_network(client, broker_env, monkeypatch):
+    monkeypatch.delenv("CARDLISTER_EBAY_BROKER_URL")
     with respx.mock:
-        route = respx.get(ebay_broker.SITE_CONFIG_URL).respond(200, json={"ebay_broker_url": "https://b.example/"})
-        assert ebay_broker.broker_url() == "https://b.example"
-        assert ebay_broker.broker_url() == "https://b.example"
-        assert route.call_count == 1
-        cached = json.loads(ebay_broker.CONFIG_CACHE_PATH.read_text())
-        cached["fetched_at"] = time.time() - 2 * 86400
-        ebay_broker.CONFIG_CACHE_PATH.write_text(json.dumps(cached))
-        route.respond(200, json={"ebay_broker_url": "https://c.example"})
-        assert ebay_broker.broker_url() == "https://c.example"
-        assert route.call_count == 2
-
-
-def test_site_config_failures_keep_the_cached_url(monkeypatch):
-    monkeypatch.setattr(ebay_broker, "_fetch_site_config", REAL_FETCH)
-    stale = {"fetched_at": time.time() - 2 * 86400, "ebay_broker_url": "https://b.example"}
-    ebay_broker.CONFIG_CACHE_PATH.write_text(json.dumps(stale))
-    with respx.mock:
-        route = respx.get(ebay_broker.SITE_CONFIG_URL).mock(side_effect=httpx.ConnectTimeout("slow"))
-        assert ebay_broker.broker_url() == "https://b.example"
-        assert ebay_broker.broker_url() == "https://b.example"
-        assert route.call_count == 1
-
-
-@pytest.mark.parametrize("body", [{"ebay_broker_url": "http://plain.example"}, {"ebay_broker_url": 5}, ["x"], {}])
-def test_site_config_ignores_unusable_values(monkeypatch, body):
-    monkeypatch.setattr(ebay_broker, "_fetch_site_config", REAL_FETCH)
-    with respx.mock:
-        respx.get(ebay_broker.SITE_CONFIG_URL).respond(200, json=body)
         assert ebay_broker.broker_url() == ""
-
-
-def test_env_override_skips_discovery(monkeypatch):
-    monkeypatch.setattr(ebay_broker, "_fetch_site_config", REAL_FETCH)
-    monkeypatch.setenv("CARDLISTER_EBAY_BROKER_URL", "http://127.0.0.1:8787/")
-    with respx.mock:
-        route = respx.get(ebay_broker.SITE_CONFIG_URL).respond(200, json={"ebay_broker_url": "https://b.example"})
+        monkeypatch.setattr(ebay_broker, "PINNED_BROKER_URL", "https://pinned.example")
+        assert ebay_broker.broker_url() == "https://pinned.example"
+        assert client.get("/api/app/info").json()["ebay"]["mode"] == "broker"
+        monkeypatch.setenv("CARDLISTER_EBAY_BROKER_URL", "http://127.0.0.1:8787/")
         assert ebay_broker.broker_url() == "http://127.0.0.1:8787"
-        assert route.call_count == 0
+        assert len(respx.calls) == 0
+
+
+@pytest.mark.parametrize("issuer", ["https://evil.example", ""])
+def test_broker_tokens_from_another_broker_need_a_fresh_sign_in(client, broker_env, monkeypatch, issuer):
+    monkeypatch.setattr(config.settings, "ebay_use_sandbox", False)
+    _write_tokens(broker_env["dir"], "production", broker=True, broker_url=issuer)
+    with respx.mock:
+        assert asyncio.run(ebay_auth.get_user_token()) is None
+        assert len(respx.calls) == 0
+    assert ebay_auth.get_auth_status()["connected"] is False
+    assert client.get("/api/auth/ebay/status").json()["connected"] is False
+
+
+def test_broker_refresh_goes_only_to_the_issuing_broker(broker_env, monkeypatch):
+    monkeypatch.setattr(config.settings, "ebay_use_sandbox", False)
+    _write_tokens(broker_env["dir"], "production", broker=True, broker_url=BROKER)
+    monkeypatch.setenv("CARDLISTER_EBAY_BROKER_URL", "https://moved.example")
+    with respx.mock:
+        assert asyncio.run(ebay_auth.get_user_token()) is None
+        assert len(respx.calls) == 0
 
 
 def test_stateless_legacy_callback_never_uses_the_broker(client, broker_env):
@@ -220,41 +208,64 @@ def test_stateless_legacy_callback_never_uses_the_broker(client, broker_env):
     with respx.mock:
         route = respx.post(f"{BROKER}/ebay/token").respond(200, json={"access_token": "AT", "expires_in": 7200})
         resp = client.get("/api/auth/ebay/callback", params={"code": "attacker-code"}, follow_redirects=False)
-    assert resp.status_code == 400
+    assert "ebay_error=" in resp.headers["location"]
     assert route.call_count == 0
     assert not (broker_env["dir"] / "ebay_tokens_production.json").exists()
 
 
-def test_pasted_code_in_broker_mode_needs_a_login_the_app_started(client, broker_env):
+def _redirect(state: str, code: str = "v%5E1.1%23i%5E1%23code") -> str:
+    return f"http://127.0.0.1:47615/api/auth/ebay/broker-callback?code={code}&state={state}"
+
+
+def test_pasted_code_in_broker_mode_needs_the_matching_login_state(client, broker_env):
     with respx.mock:
         route = respx.post(f"{BROKER}/ebay/token").respond(200, json={"access_token": "AT", "expires_in": 7200})
         unsolicited = client.post("/api/auth/ebay/exchange-code", json={"code": "attacker-code"})
         state = _login_state(client)
-        pasted = client.post("/api/auth/ebay/exchange-code", json={"code": "my-code"})
-        replayed = client.post("/api/auth/ebay/exchange-code", json={"code": "my-code"})
-    assert unsolicited.status_code == 400 and "Start the eBay sign-in" in unsolicited.json()["detail"]
+        bare = client.post("/api/auth/ebay/exchange-code", json={"code": "my-code"})
+        forged = client.post("/api/auth/ebay/exchange-code", json={"code": _redirect("forged-state")})
+        pasted = client.post("/api/auth/ebay/exchange-code", json={"code": _redirect(state)})
+        replayed = client.post("/api/auth/ebay/exchange-code", json={"code": _redirect(state)})
+    for resp in (unsolicited, bare, forged, replayed):
+        assert resp.status_code == 400 and "state=" in resp.json()["detail"]
     assert pasted.status_code == 200 and pasted.json()["connected"] is True
-    assert replayed.status_code == 400
     assert route.call_count == 1
+    assert json.loads(route.calls.last.request.content) == {"code": "v^1.1#i^1#code"}
     assert state not in ebay_broker._pending_states
 
 
 def test_pasted_code_ignores_expired_login_states(client, broker_env, monkeypatch):
-    ebay_broker._pending_states["stale"] = time.time() - ebay_broker.STATE_TTL_SECONDS - 1
+    ebay_broker._pending_states["stale-state"] = time.time() - ebay_broker.STATE_TTL_SECONDS - 1
     with respx.mock:
         route = respx.post(f"{BROKER}/ebay/token").respond(200, json={"access_token": "AT", "expires_in": 7200})
-        resp = client.post("/api/auth/ebay/exchange-code", json={"code": "c"})
+        resp = client.post("/api/auth/ebay/exchange-code", json={"code": _redirect("stale-state")})
     assert resp.status_code == 400 and route.call_count == 0
 
 
-def test_own_keys_callback_and_pasted_code_exchange_with_own_keys(client, broker_env, monkeypatch):
+def test_own_keys_login_carries_a_single_use_state(client, broker_env, monkeypatch):
     config.save_ebay_keys("Own-PRD-1", "own-secret", "Own-RuName")
     monkeypatch.setattr(config.settings, "ebay_use_sandbox", False)
+    first, second = _login_state(client), _login_state(client)
+    assert first != second and {first, second} <= set(ebay_broker._pending_states)
     with respx.mock:
         broker = respx.post(f"{BROKER}/ebay/token").respond(200, json={"access_token": "B", "expires_in": 7200})
         own = respx.post(ebay_auth.PROD_TOKEN_URL).respond(200, json={"access_token": "own", "expires_in": 7200})
-        callback = client.get("/api/auth/ebay/callback", params={"code": "c1"}, follow_redirects=False)
-        pasted = client.post("/api/auth/ebay/exchange-code", json={"code": "c2"})
-    assert callback.status_code == 307 and "ebay_connected=true" in callback.headers["location"]
+        stateless = client.get("/api/auth/ebay/callback", params={"code": "c0"}, follow_redirects=False)
+        forged = client.get("/api/auth/ebay/callback", params={"code": "c0", "state": "x" * 32}, follow_redirects=False)
+        callback = client.get("/api/auth/ebay/callback", params={"code": "c1", "state": first}, follow_redirects=False)
+        reused = client.get("/api/auth/ebay/callback", params={"code": "c1", "state": first}, follow_redirects=False)
+        bare = client.post("/api/auth/ebay/exchange-code", json={"code": "c2"})
+        pasted = client.post(
+            "/api/auth/ebay/exchange-code",
+            json={
+                "code": f"https://auth2.ebay.com/oauth2/ThirdPartyAuthSucessFailure?isAuthSuccessful=true&state={second}&code=c2&expires_in=299"
+            },
+        )
+    for resp in (stateless, forged, reused):
+        assert resp.status_code == 302 and "ebay_error=" in resp.headers["location"]
+    assert callback.status_code == 302
+    assert callback.headers["location"] == "http://127.0.0.1:47615/settings/ebay?ebay_connected=true"
+    assert bare.status_code == 400
     assert pasted.status_code == 200
     assert own.call_count == 2 and broker.call_count == 0
+    assert [parse_qs(c.request.content.decode())["code"] for c in own.calls] == [["c1"], ["c2"]]
