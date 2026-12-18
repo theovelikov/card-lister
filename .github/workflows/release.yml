@@ -17,6 +17,7 @@ jobs:
   build:
     name: Build ${{ matrix.asset }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -25,18 +26,22 @@ jobs:
             platform: mac
             arch: arm64
             asset: CardLister-mac-arm64.dmg
+            bundle_tesseract: true
           - os: macos-15-intel
             platform: mac
             arch: x64
             asset: CardLister-mac-x64.dmg
+            bundle_tesseract: false
           - os: windows-latest
             platform: win
             arch: x64
             asset: CardLister-win-x64.exe
+            bundle_tesseract: true
           - os: ubuntu-22.04
             platform: linux
             arch: x64
             asset: CardLister-linux-x86_64.AppImage
+            bundle_tesseract: true
     defaults:
       run:
         shell: bash
@@ -71,7 +76,7 @@ jobs:
           sudo apt-get install -y -q tesseract-ocr tesseract-ocr-eng
 
       - name: Install tesseract (macOS)
-        if: matrix.platform == 'mac'
+        if: matrix.platform == 'mac' && matrix.bundle_tesseract
         run: brew install tesseract dylibbundler
 
       - name: Install tesseract (Windows)
@@ -93,10 +98,20 @@ jobs:
           python -m PyInstaller --noconfirm --clean cardlister-backend.spec
 
       - name: Bundle tesseract
+        if: matrix.bundle_tesseract
         run: bash desktop/scripts/bundle-tesseract.sh desktop/build/tesseract
 
+      - name: Skip tesseract bundle
+        if: ${{ !matrix.bundle_tesseract }}
+        run: mkdir -p desktop/build/tesseract
+
       - name: Smoke-test frozen backend
-        run: bash desktop/scripts/smoke-backend.sh backend/dist/cardlister-backend "$PWD/desktop/build/tesseract"
+        env:
+          BUNDLE_TESSERACT: ${{ matrix.bundle_tesseract }}
+        run: |
+          bundle=""
+          if [ "$BUNDLE_TESSERACT" = "true" ]; then bundle="$PWD/desktop/build/tesseract"; fi
+          bash desktop/scripts/smoke-backend.sh backend/dist/cardlister-backend "$bundle"
 
       - name: Package desktop app
         working-directory: desktop

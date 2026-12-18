@@ -26,7 +26,7 @@ Everything runs locally. Card Lister stores your sessions, inventory, settings a
 
 1. Open the app and choose where to keep your data.
 2. It downloads the card database (about 210 MB, once).
-3. It checks for OCR. The desktop app bundles Tesseract, the open-source text reader it uses for set numbers. When running from source, install it yourself: `brew install tesseract`, `sudo apt install tesseract-ocr`, or the [Windows installer](https://github.com/UB-Mannheim/tesseract/wiki).
+3. It checks for OCR. The desktop app bundles Tesseract, the open-source text reader it uses for set numbers. On Intel Macs, and when running from source, install it yourself: `brew install tesseract`, `sudo apt install tesseract-ocr`, or the [Windows installer](https://github.com/UB-Mannheim/tesseract/wiki).
 4. Optionally add eBay developer keys (see below), or skip and use CSV export.
 
 ### Opening an unsigned app
