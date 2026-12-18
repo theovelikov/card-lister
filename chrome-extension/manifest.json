@@ -1,0 +1,90 @@
+{
+  "manifest_version": 3,
+  "name": "Pokemon Card Lister — Seller Helper",
+  "version": "0.7.0",
+  "description": "Loads your exported TCGplayer CSV (and queued removal CSVs from section dumps) into the Seller Portal, and autofills shipping-insurance claim forms (USPS Online Claims / PIP) from the local app. Human stays in the loop: you review and click Save / Submit yourself.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["activeTab", "downloads"],
+  "host_permissions": [
+    "https://store.tcgplayer.com/*",
+    "https://seller.tcgplayer.com/*",
+    "https://sellerportal.tcgplayer.com/*",
+    "https://www.pip-claim.com/*",
+    "https://*.pip-claim.com/*",
+    "https://onlineclaims.usps.com/*",
+    "https://www.ebay.com/*",
+    "http://127.0.0.1:8000/*",
+    "http://localhost:5173/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://store.tcgplayer.com/*",
+        "https://seller.tcgplayer.com/*"
+      ],
+      "js": ["src/content.js"],
+      "css": ["src/content.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://store.tcgplayer.com/*",
+        "https://seller.tcgplayer.com/*",
+        "https://sellerportal.tcgplayer.com/*"
+      ],
+      "js": ["src/export-capture.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://sellerportal.tcgplayer.com/*",
+        "https://seller.tcgplayer.com/*"
+      ],
+      "js": ["src/fulfillment.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.pip-claim.com/*",
+        "https://*.pip-claim.com/*",
+        "https://onlineclaims.usps.com/*",
+        "https://www.ebay.com/ship/labels/*"
+      ],
+      "js": ["src/claim-autofill.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.ebay.com/ship/*"],
+      "js": ["src/ebay-label-capture.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://www.ebay.com/ship/*"],
+      "js": ["src/ebay-bulk-shipping.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://sellerportal.tcgplayer.com/*"],
+      "js": ["src/shipping.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Pokemon Card Lister — Seller Helper",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  }
+}

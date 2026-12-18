@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Card Lister — Turn trading card scans into listings</title>
+  <meta name="description" content="Identify and price Pokémon and Magic: The Gathering cards on your desktop. Publish to eBay or export CSVs for eBay and TCGplayer. Free and open source.">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body id="top">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .6a11.7 11.7 0 0 0-3.7 22.8c.6.1.8-.2.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.8.1-.8.1-.8 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.7.4-1.2.8-1.5-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.2-3.2 0 0 1-.3 3.3 1.2 1.9-.5 3.9-.5 5.8 0C17.2 4.8 18.2 5 18.2 5c.7 1.7.3 2.9.2 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.2v3.3c0 .4.2.7.8.6A11.7 11.7 0 0 0 12 .6Z"/></symbol>
+    <symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.6"/><circle cx="18" cy="5" r="2.6"/><circle cx="12" cy="19" r="2.6"/><path d="M6 8c0 6 6 2 6 8m6-8c0 6-6 2-6 8"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="scan" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M2 12h20M8 9V7h8v2m-8 6v2h8v-2"/></symbol>
+    <symbol id="review" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m7.5 10.5 2 2 4-4m2.5 7.5 5.5 5.5"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="m21.5 2.5-7 19-4-8-8-4 19-7Zm-11 11 11-11"/></symbol>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></symbol>
+    <symbol id="chart" viewBox="0 0 24 24"><path d="M3 4v16h18M7 14l5-5 3 3 6-7m-5 0h5v5"/></symbol>
+    <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 20V12L3 7m9 5 9-5M7.5 4.5l9 5"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2c3 2 6 3 9 3 0 10-2 13-9 17C5 18 3 15 3 5c3 0 6-1 9-3Z"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M10 4c1 7 2 8 8 9-6 1-7 2-8 9-1-7-2-8-8-9 6-1 7-2 8-9Zm9-2v6m-3-3h6"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="apple" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M17.1 1c.1 1.3-.5 2.7-1.3 3.6-.9 1-2.1 1.7-3.5 1.6-.2-1.3.5-2.6 1.3-3.5C14.4 1.8 15.8 1 17.1 1ZM21 17.5c-.5 1.2-.8 1.7-1.5 2.8-1 1.5-2.3 3.1-4 2.6-2.4-1-3.5-1.1-6 0-1.6.5-3-1.1-4-2.6C1.8 14.7 2 9 5.7 7.2c2.5-1.3 4.4.5 6.6.5 1.8 0 5.4-2.8 8.4 1.1-3.6 2.1-3.1 7.1.3 8.7Z"/></symbol>
+    <symbol id="windows" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 4.7 10 3.6v7.6H2zm9.5-1.3L22 2v9.2H11.5zM2 12.7h8v7.7l-8-1.1zm9.5 0H22V22l-10.5-1.4z"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="assets/mark.svg" width="36" height="36" alt="">Card Lister</a>
+      <button class="toggle" aria-label="Navigation" aria-controls="navigation" aria-expanded="false" hidden><svg aria-hidden="true"><use href="#menu"/></svg></button>
+      <nav id="navigation" aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#downloads">Download</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <a class="github" href="https://github.com/theovelikov/card-lister"><svg aria-hidden="true"><use href="#github"/></svg> GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap split">
+        <div class="pitch">
+          <span class="badge"><svg aria-hidden="true"><use href="#branch"/></svg> Free &amp; open source</span>
+          <h1>Scan your cards.<br><span>List them faster.</span></h1>
+          <p>Identify and price Pokémon and Magic: The Gathering cards from scans. Publish to eBay or export a CSV for eBay or TCGplayer.</p>
+          <div class="actions">
+            <a class="primary" href="#downloads"><svg aria-hidden="true"><use href="#download"/></svg> <span>Download for desktop</span></a>
+            <a class="source" href="https://github.com/theovelikov/card-lister#readme">Run from source <svg aria-hidden="true"><use href="#external"/></svg></a>
+          </div>
+          <div class="platforms">
+            <span>Available for</span>
+            <a href="#mac">macOS</a>
+            <a href="#win">Windows</a>
+            <a href="#linux">Linux</a>
+          </div>
+        </div>
+        <div class="showcase" role="img" aria-label="Illustration of three fantasy cards being scanned. Tidewing is identified as a 99% match, near mint, holo, priced at $24.50.">
+          <div class="stars"></div>
+          <div class="card ember"><img src="assets/ember.webp" width="585" height="887" alt=""><div class="foil"><span>✦</span><strong>Embercrest</strong><small>◆ &nbsp; 024 / 148 &nbsp; ◆</small></div></div>
+          <div class="card tide"><img src="assets/tide.webp" width="585" height="887" alt=""><div class="foil"><span>✦</span><strong>Tidewing</strong><small>◆ &nbsp; 081 / 148 &nbsp; ◆</small></div></div>
+          <div class="card dusk"><img src="assets/dusk.webp" width="585" height="887" alt=""><div class="foil"><span>✦</span><strong>Duskveil</strong><small>◆ &nbsp; 117 / 148 &nbsp; ◆</small></div></div>
+          <div class="scanner"><i></i><i></i><i></i><i></i><b></b></div>
+          <div class="result">
+            <span class="tick"><svg aria-hidden="true"><use href="#check"/></svg></span>
+            <div>Tidewing<small>Near Mint <span>•</span> Holo</small></div>
+            <div>$24.50<small>99% match</small></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="strip" id="how">
+      <div class="wrap">
+        <h2>How it works</h2>
+        <ol class="three">
+          <li><span><svg aria-hidden="true"><use href="#scan"/></svg></span><h3>Scan</h3><p>Drop in front and back scans, or let Card Lister watch your scanner folder.</p></li>
+          <li><span><svg aria-hidden="true"><use href="#review"/></svg></span><h3>Review</h3><p>Check each match, its estimated condition and finish, and the market price.</p></li>
+          <li><span><svg aria-hidden="true"><use href="#send"/></svg></span><h3>List</h3><p>Publish the batch to eBay or export a CSV for eBay or TCGplayer.</p></li>
+        </ol>
+      </div>
+    </section>
+    <section class="wrap section" id="features">
+      <div class="intro"><h2>Review the whole batch at a glance.</h2>
+        <p>See how closely each scan matches a print before you list it.</p>
+      </div>
+      <div class="window" role="img" aria-label="Example review screen with three cards, match confidence, condition and individual prices totaling $45.45.">
+        <div class="titlebar"><i></i><i></i><i></i><span>Card Lister</span></div>
+        <div class="workspace">
+          <div class="toolbar"><svg aria-hidden="true"><use href="#layers"/></svg> Review <span>3 cards</span><b>Export CSV <svg aria-hidden="true"><use href="#download"/></svg></b></div>
+          <div class="batch">
+            <div class="item">
+              <div class="card ember"><img src="assets/ember.webp" width="585" height="887" alt=""><div class="foil"><span>✦</span><strong>Embercrest</strong><small>◆ &nbsp; 024 / 148 &nbsp; ◆</small></div></div>
+              <div><span class="confidence"><svg aria-hidden="true"><use href="#check"/></svg> 98% match</span>
+                <strong>Embercrest</strong><small>Near Mint · Holo</small>
+                <b>$12.75</b>
+              </div>
+            </div>
+            <div class="item">
+              <div class="card tide"><img src="assets/tide.webp" width="585" height="887" alt=""><div class="foil"><span>✦</span><strong>Tidewing</strong><small>◆ &nbsp; 081 / 148 &nbsp; ◆</small></div></div>
+              <div><span class="confidence"><svg aria-hidden="true"><use href="#check"/></svg> 99% match</span>
+                <strong>Tidewing</strong><small>Near Mint · Holo</small>
+                <b>$24.50</b>
+              </div>
+            </div>
+            <div class="item">
+              <div class="card dusk"><img src="assets/dusk.webp" width="585" height="887" alt=""><div class="foil"><span>✦</span><strong>Duskveil</strong><small>◆ &nbsp; 117 / 148 &nbsp; ◆</small></div></div>
+              <div><span class="confidence"><svg aria-hidden="true"><use href="#check"/></svg> 96% match</span>
+                <strong>Duskveil</strong><small>Lightly Played · Holo</small>
+                <b>$8.20</b>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="grid">
+        <article><svg aria-hidden="true"><use href="#layers"/></svg><h3>Identify reprints</h3><p>Card Lister compares artwork across about 577,000 prints in multiple languages and reads the set number to tell reprints apart.</p></article>
+        <article><svg aria-hidden="true"><use href="#spark"/></svg><h3>Check condition and finish</h3><p>Review estimates from the scans and use the virtual grader for a closer look at condition.</p></article>
+        <article><svg aria-hidden="true"><use href="#chart"/></svg><h3>Price your cards</h3><p>See market prices alongside each match so you can spot valuable cards while you review the batch.</p></article>
+        <article><svg aria-hidden="true"><use href="#box"/></svg><h3>Find and ship orders</h3><p>Record storage locations in your inventory so you know where to pull each card when it’s time to ship.</p></article>
+      </div>
+    </section>
+    <section class="local">
+      <div class="wrap">
+        <svg aria-hidden="true"><use href="#shield"/></svg>
+        <div><h2>Your cards, on your computer.</h2>
+        <p>Identification runs locally. Choose a folder for your scans, inventory, and settings, then back it all up to a single file.</p></div>
+      </div>
+    </section>
+    <section class="wrap section" id="downloads">
+      <div class="intro">
+        <h2>Download Card Lister</h2>
+        <p>Free under the MIT license. The installers are unsigned, so your computer may ask for confirmation.</p>
+      </div>
+      <div class="three installers">
+        <article id="mac">
+          <h3><svg aria-hidden="true"><use href="#apple"/></svg> macOS</h3>
+          <div><a id="arm" href="https://github.com/theovelikov/card-lister/releases/latest/download/CardLister-mac-arm64.dmg">Apple Silicon <svg aria-hidden="true"><use href="#download"/></svg></a>
+          <a id="intel" href="https://github.com/theovelikov/card-lister/releases/latest/download/CardLister-mac-x64.dmg">Intel <svg aria-hidden="true"><use href="#download"/></svg></a></div>
+          <p>Open the DMG and drag Card Lister to Applications. Right-click the app and choose <strong>Open</strong>. If blocked, go to <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>.</p>
+        </article>
+        <article id="win">
+          <h3><svg aria-hidden="true"><use href="#windows"/></svg> Windows</h3>
+          <div><a href="https://github.com/theovelikov/card-lister/releases/latest/download/CardLister-win-x64.exe">Windows x64 <svg aria-hidden="true"><use href="#download"/></svg></a></div>
+          <p>Open the installer. If Windows SmartScreen appears, select <strong>More info → Run anyway</strong>, then follow the installer prompts.</p>
+        </article>
+        <article id="linux">
+          <h3><svg aria-hidden="true"><use href="#terminal"/></svg> Linux</h3>
+          <div><a href="https://github.com/theovelikov/card-lister/releases/latest/download/CardLister-linux-x86_64.AppImage">AppImage x86_64 <svg aria-hidden="true"><use href="#download"/></svg></a></div>
+          <p>In your download folder, make the AppImage executable, then double-click it to launch.</p>
+          <code>chmod +x CardLister-linux-x86_64.AppImage</code>
+          <p>If Ubuntu 24.04 reports a missing FUSE 2 library, install the <strong>libfuse2t64</strong> package.</p>
+        </article>
+      </div>
+    </section>
+    <section id="faq" class="wrap section">
+      <h2>Frequently asked questions</h2>
+      <div>
+        <details><summary>Do I need eBay API keys?</summary><p>No. You can export CSV files for eBay and TCGplayer without keys. To publish directly to eBay, connect your own eBay developer keys.</p></details>
+        <details><summary>How big is the download?</summary><p>The app is about 200 MB. On first launch it downloads a card database of about 250 MB.</p></details>
+        <details><summary>Does it work offline after setup?</summary><p>Yes, you can identify cards offline once the database is installed. Market prices and eBay features need an internet connection.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="assets/mark.svg" width="36" height="36" alt="">Card Lister</a>
+      <a class="github" href="https://github.com/theovelikov/card-lister"><svg aria-hidden="true"><use href="#github"/></svg> GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
+      <p>Pokémon and Magic: The Gathering are trademarks of their respective owners. Card Lister is not affiliated with or endorsed by them.</p>
+    </div>
+  </footer>
+</body>
+</html>

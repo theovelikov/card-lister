@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="popup.css" />
+    <title>TCGplayer Inventory Loader</title>
+  </head>
+  <body>
+    <header class="hdr">
+      <span class="badge">PCL</span>
+      <span>TCGplayer Inventory Loader</span>
+    </header>
+
+    <main>
+      <p class="lead">
+        Loads the CSV you exported from <strong>Pokemon Card Lister</strong> into the
+        TCGplayer Seller Portal's import page.
+      </p>
+
+      <div id="bridge" class="bridge bridge--checking">Checking local app…</div>
+      <div id="removal" class="bridge" style="display: none"></div>
+
+      <ol class="steps">
+        <li>Export <code>tcgplayer_pokemon_inventory.csv</code> from the app.</li>
+        <li>Open the Seller Portal <strong>Pricing → Import</strong> page.</li>
+        <li>Click <strong>Load inventory CSV</strong> in the on-page panel.</li>
+        <li>Review the rows the portal shows.</li>
+        <li>Click the portal's <strong>Save</strong>, then <strong>Move To Live</strong>.</li>
+      </ol>
+
+      <p class="foot">
+        Human-in-the-loop: this extension never clicks Save or Move To Live for you.
+      </p>
+
+      <div class="links">
+        <a id="open-store" href="https://store.tcgplayer.com/admin/pricing" target="_blank" rel="noopener"
+          >Open Seller Portal</a
+        >
+      </div>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

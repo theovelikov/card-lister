@@ -1,0 +1,51 @@
+appId: com.cardlister.app
+productName: Card Lister
+copyright: Copyright © 2026 Card Lister
+directories:
+  output: dist
+  buildResources: build
+files:
+  - src/**/*
+  - package.json
+asar: true
+extraResources:
+  - from: ../backend/dist/cardlister-backend
+    to: backend
+  - from: ../frontend/dist
+    to: frontend
+  - from: build/tesseract
+    to: tesseract
+    filter:
+      - "**/*"
+afterPack: scripts/after-pack.js
+mac:
+  category: public.app-category.business
+  icon: build/icon.png
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  target: dmg
+dmg:
+  artifactName: CardLister-mac-${arch}.dmg
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Card Lister
+  artifactName: CardLister-win-${arch}.exe
+linux:
+  icon: build/icon.png
+  syncDesktopName: true
+  category: Office
+  target:
+    - target: AppImage
+      arch: x64
+appImage:
+  artifactName: CardLister-linux-x86_64.AppImage

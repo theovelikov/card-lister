@@ -1,0 +1,2 @@
+cd frontend && npx lint-staged
+cd "$OLDPWD/backend" && ruff check --fix . && ruff format .

@@ -1,0 +1,62 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+timeout = 60
+markers = [
+    "slow: requires populated card database",
+    "integration: uses in-memory SQLite",
+]
+
+[tool.coverage.run]
+source = ["app"]
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if __name__"]
+fail_under = 60
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "F",      # Pyflakes
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "I",      # isort
+    "UP",     # pyupgrade
+    "B",      # flake8-bugbear
+    "SIM",    # flake8-simplify
+    "PIE",    # flake8-pie
+    "T20",    # flake8-print
+    "RET",    # flake8-return
+    "RUF",    # Ruff-specific
+]
+ignore = [
+    "E501",   # line too long — handled by formatter
+    "B008",   # function calls in defaults — FastAPI uses Depends(), Query(), etc.
+    "RET504", # unnecessary assignment before return
+    "SIM108", # use ternary — often less readable
+    "RUF001", # ambiguous unicode in strings — legitimate in Pokémon card data
+    "RUF002", # ambiguous unicode in docstrings
+    "RUF003", # ambiguous unicode in comments
+    "E741",   # ambiguous variable name — l/t/r/b for crop coords is standard
+    "B904",   # raise-without-from — common in FastAPI except→HTTPException pattern
+    "SIM102", # collapsible-if — nested ifs often more readable
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["T20", "B011", "B017", "E402", "RUF012"]
+"scripts/**/*.py" = ["T20", "E402"]
+"app/main.py" = ["E402"]
+"app/services/identification/__init__.py" = ["F401", "E402"]
+"app/services/ocr.py" = ["E402"]
+"app/services/ebay_pricing.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true

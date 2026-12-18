@@ -1,0 +1,19 @@
+{
+  "name": "card-lister",
+  "productName": "Card Lister",
+  "version": "1.0.0",
+  "desktopName": "card-lister.desktop",
+  "description": "Identify, price and list Pokémon and Magic: The Gathering cards.",
+  "author": "Card Lister",
+  "license": "MIT",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.1"
+  }
+}

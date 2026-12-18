@@ -1,0 +1,246 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root,
+  [data-theme="light"] {
+    color-scheme: light;
+    --color-bg-page: 250 250 249;
+    --color-bg-surface: 255 255 255;
+    --color-bg-elevated: 245 245 244;
+    --color-bg-inset: 240 240 238;
+    --color-bg-hover: 229 231 235;
+    --color-border: 229 231 235;
+    --color-border-input: 214 214 220;
+    --color-text-primary: 17 24 39;
+    --color-text-secondary: 75 85 99;
+    --color-text-tertiary: 107 114 128;
+    --color-text-muted: 156 163 175;
+    --color-text-faint: 209 213 219;
+    --color-ring-offset: 250 250 249;
+    --color-overlay: 15 23 42;
+    --color-accent: 79 70 229;
+    --color-accent-hover: 67 56 202;
+    --color-accent-secondary: 168 85 247;
+    --color-accent-tint: 238 235 255;
+    --color-accent-subtle: 224 218 255;
+    --color-success: 22 163 74;
+    --color-warning: 217 119 6;
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --datetime-picker-icon-filter: invert(0.85);
+    --color-bg-page: 10 10 12;
+    --color-bg-surface: 20 20 23;
+    --color-bg-elevated: 30 30 34;
+    --color-bg-inset: 10 10 12;
+    --color-bg-hover: 42 42 48;
+    --color-border: 38 38 44;
+    --color-border-input: 55 55 62;
+    --color-text-primary: 240 240 245;
+    --color-text-secondary: 195 195 205;
+    --color-text-tertiary: 140 140 155;
+    --color-text-muted: 95 95 108;
+    --color-text-faint: 58 58 66;
+    --color-ring-offset: 10 10 12;
+    --color-overlay: 255 255 255;
+    --color-accent: 105 115 255;
+    --color-accent-hover: 85 95 245;
+    --color-accent-secondary: 140 150 255;
+    --color-accent-tint: 18 18 28;
+    --color-accent-subtle: 26 26 40;
+    --color-success: 74 222 128;
+    --color-warning: 251 191 36;
+  }
+
+  body {
+    @apply min-h-dvh bg-page text-content-primary;
+  }
+}
+
+@layer base {
+  /* --- Touch / iOS Safari behaviour ---------------------------------- */
+
+  /* The app shell is a fixed-height flex column with its own inner
+     scrollers, so a downward drag at the top of one chains to the document
+     and arms Safari's pull-to-refresh — reloading the page mid-scan. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+
+  /* iOS force-zooms on focus for any field under 16px and never zooms back
+     out. Bumping the mobile font size is the only fix that does not involve
+     disabling pinch zoom, which we will not do.
+     !important is load-bearing here, not laziness: Tailwind emits utilities as
+     plain rules, so `.text-xs` (0,1,0) outranks `input` (0,0,1), and
+     react-select sets its inner input's font-size via an emotion class that
+     also outranks us. Without it the rule silently loses on exactly the
+     fields people tap most — every search box and every <Select>. */
+  @media (max-width: 767px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+
+  button,
+  a,
+  label,
+  summary,
+  [role="button"],
+  [role="tab"] {
+    /* Kills the 300ms double-tap-zoom delay and the grey flash, and stops a
+       long press from raising the text-selection callout on controls. */
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+
+  /* Thin custom scrollbars — prevent overlap with floating UI */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--color-text-faint) / 0.45) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--color-text-faint) / 0.45);
+    border-radius: 3px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(var(--color-text-muted) / 0.6);
+  }
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@layer utilities {
+  .animate-view-enter {
+    animation: view-enter 0.25s ease-out;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-view-enter {
+      animation: none;
+    }
+  }
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* The app shell's height, and the tab bar's clearance for the home indicator.
+     The two belong together: how much padding the last row needs depends on
+     whether the shell reaches the bottom of the screen.
+
+     In a browser tab, 100dvh is the visual viewport — it already ends above the
+     toolbar, so the bar is nowhere near the home indicator and padding it by the
+     full inset stacked ~96px of dead space under the labels. (100lvh - 100dvh)
+     is exactly the chrome currently covering that edge, so subtract it.
+
+     Installed to the home screen there is no chrome, and iOS reports
+     100dvh = screen - safe-area-inset-top (measured on iOS 26: screen 956,
+     dvh 894, inset 62). A dvh-tall shell is short by precisely the top inset,
+     which is what left the tab bar floating 62px above the bottom of the screen.
+     100lvh is the whole screen, so use that and pay the real inset at the
+     bottom — the native tab-bar arrangement. */
+  .app-shell {
+    height: 100dvh;
+  }
+  .pb-home-indicator {
+    padding-bottom: max(0px, calc(env(safe-area-inset-bottom) - (100lvh - 100dvh)));
+  }
+  @media (display-mode: standalone) {
+    .app-shell {
+      height: 100lvh;
+    }
+    .pb-home-indicator {
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    /* iOS also reports the *layout* viewport as the short 894, so a full-screen
+       shell would leave the document itself 62px scrollable — the whole app
+       could be dragged up off its own top inset. The shell owns its scrollers;
+       the document should never scroll. */
+    html,
+    body {
+      height: 100lvh;
+      overflow: hidden;
+    }
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-white shadow-md shadow-accent/25 transition-all duration-150 hover:bg-accent-hover hover:shadow-lg hover:shadow-accent/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-page active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center gap-1.5 rounded-lg border border-overlay/[0.08] bg-overlay/[0.03] px-3 py-1.5 text-sm font-medium text-content-primary backdrop-blur-sm transition-all duration-150 hover:border-overlay/[0.12] hover:bg-overlay/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-2 focus-visible:ring-offset-page active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center gap-1.5 rounded-lg bg-transparent px-2.5 py-1.5 text-sm font-medium text-content-secondary transition-all duration-150 hover:bg-overlay/[0.04] hover:text-content-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .card-panel {
+    @apply rounded-xl border border-overlay/[0.07] bg-overlay/[0.03] p-5 shadow-panel backdrop-blur-md;
+  }
+
+  .input-field {
+    @apply block w-full rounded-lg border border-border/80 bg-elevated/40 px-3 py-2 text-sm text-content-primary transition-all duration-150 placeholder:text-content-faint hover:border-border-input hover:bg-elevated/60 focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15;
+  }
+
+  .select-field {
+    @apply block w-full rounded-lg border border-border/80 bg-elevated/40 px-3 py-2 text-sm text-content-primary transition-all duration-150 hover:border-border-input hover:bg-elevated/60 focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15;
+  }
+
+  input[type="datetime-local"].input-field {
+    color: rgb(var(--color-text-primary));
+    background-color: transparent;
+  }
+  input[type="datetime-local"].input-field::-webkit-calendar-picker-indicator {
+    filter: var(--datetime-picker-icon-filter, none);
+    cursor: pointer;
+    opacity: 0.7;
+    transition: opacity 0.15s;
+  }
+  input[type="datetime-local"].input-field::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+  }
+
+  .badge-green {
+    @apply inline-flex items-center rounded-full bg-green-500/10 px-2 py-0.5 text-xs font-bold text-green-700 dark:bg-green-500/25 dark:text-green-300;
+  }
+
+  .badge-yellow {
+    @apply inline-flex items-center rounded-full bg-yellow-500/10 px-2 py-0.5 text-xs font-bold text-yellow-700 dark:bg-yellow-500/25 dark:text-yellow-200;
+  }
+
+  .badge-red {
+    @apply inline-flex items-center rounded-full bg-red-500/10 px-2 py-0.5 text-xs font-bold text-red-700 dark:bg-red-500/25 dark:text-red-300;
+  }
+}

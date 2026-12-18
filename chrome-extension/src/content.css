@@ -1,0 +1,127 @@
+/* Injected panel styling. Namespaced with .pcl- and high specificity so the
+   portal's own CSS can't bleed in. */
+
+#pcl-tcg-loader-panel.pcl-panel {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 2147483647;
+  width: 320px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #1f2430;
+  background: #ffffff;
+  border: 1px solid #d8dce6;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(20, 25, 40, 0.18);
+  overflow: hidden;
+}
+
+#pcl-tcg-loader-panel .pcl-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: linear-gradient(135deg, #1f3a8a, #2563eb);
+  color: #fff;
+}
+
+#pcl-tcg-loader-panel .pcl-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+#pcl-tcg-loader-panel .pcl-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 5px;
+}
+
+#pcl-tcg-loader-panel .pcl-close {
+  all: unset;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  width: 22px;
+  height: 22px;
+  text-align: center;
+  border-radius: 5px;
+  color: #fff;
+  opacity: 0.85;
+}
+#pcl-tcg-loader-panel .pcl-close:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+#pcl-tcg-loader-panel .pcl-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#pcl-tcg-loader-panel.pcl-collapsed .pcl-body {
+  display: none;
+}
+
+#pcl-tcg-loader-panel .pcl-status {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f1f4fa;
+  color: #34405c;
+  border: 1px solid #e1e6f0;
+}
+#pcl-tcg-loader-panel .pcl-status--ok {
+  background: #e8f6ee;
+  color: #14693a;
+  border-color: #bfe6cf;
+}
+#pcl-tcg-loader-panel .pcl-status--warn {
+  background: #fdf1e3;
+  color: #8a4b12;
+  border-color: #f3d8b3;
+}
+
+#pcl-tcg-loader-panel .pcl-btn {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+#pcl-tcg-loader-panel .pcl-btn--primary {
+  background: #2563eb;
+  color: #fff;
+}
+#pcl-tcg-loader-panel .pcl-btn--primary:hover {
+  background: #1d4ed8;
+}
+#pcl-tcg-loader-panel .pcl-btn--ghost {
+  background: #fff;
+  color: #2563eb;
+  border: 1px solid #c7d2fe;
+}
+#pcl-tcg-loader-panel .pcl-btn--ghost:hover {
+  background: #f5f8ff;
+}
+
+#pcl-tcg-loader-panel .pcl-note {
+  font-size: 11.5px;
+  color: #6b7280;
+}
+#pcl-tcg-loader-panel .pcl-note strong {
+  color: #374151;
+}
