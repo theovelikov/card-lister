@@ -229,9 +229,10 @@ def store_scan(user_id: str, session_id: str, index: int, filename: str, data: b
     """
     from app.services.scan_image_prep import is_scan_image_name
 
-    name = f"{index:06d}__{_safe(Path(filename).name)}"
-    if not is_scan_image_name(name):
-        raise ValueError(f"Not a supported scan image: {Path(filename).name}")
+    original = Path(Path(filename).name)
+    if not is_scan_image_name(original.name):
+        raise ValueError(f"Not a supported scan image: {original.name}")
+    name = f"{index:06d}__{_safe(original.stem)}{_safe(original.suffix)}"
     raw_dir = _raw_dir(user_id, session_id)
     raw_dir.mkdir(parents=True, exist_ok=True)
     dest = (raw_dir / name).resolve()

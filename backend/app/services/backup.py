@@ -43,6 +43,7 @@ _EXCLUDED_SUFFIXES = (".zst", ".tmp", ".pytest.json", ".pkl", ".pickle", ".npz",
 _STORED_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".gif", ".zip", ".npz", ".pkl"}
 _SECRET_SETTINGS = ("web_push_vapid_private_key", "web_push_vapid_public_key")
 _INVENTORY_DB = "inventory.db"
+_WATCHER_SETTINGS = "watcher_settings.json"
 
 
 class RestoreError(ValueError):
@@ -104,6 +105,27 @@ def _clear_pending_jobs(staging: Path) -> None:
             conn.close()
     except sqlite3.DatabaseError as exc:
         raise RestoreError("The backup's inventory database is damaged.") from exc
+
+
+def _pause_watchers(staging: Path) -> None:
+    path = staging / _WATCHER_SETTINGS
+    if not path.is_file():
+        return
+    try:
+        data = json.loads(path.read_text())
+    except (ValueError, UnicodeDecodeError):
+        data = None
+    if not isinstance(data, dict):
+        path.unlink()
+        return
+    watchers = data.get("watchers")
+    if isinstance(watchers, list):
+        for watcher in watchers:
+            if isinstance(watcher, dict):
+                watcher["enabled"] = False
+    if "watcher_enabled" in data:
+        data["watcher_enabled"] = False
+    path.write_text(json.dumps(data, indent=2))
 
 
 def _iter_files(data_dir: Path):
@@ -252,6 +274,7 @@ def stage_restore(source: BinaryIO, data_dir: Path | None = None) -> Path:
                 except (zipfile.BadZipFile, zlib.error, EOFError) as exc:
                     raise RestoreError(f"The backup is damaged ({relative} could not be read).") from exc
             _clear_pending_jobs(staging)
+            _pause_watchers(staging)
             (staging / MANIFEST).write_text(json.dumps(manifest))
             pending = pending_dir(data_dir)
             if pending.exists():

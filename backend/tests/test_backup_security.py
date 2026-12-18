@@ -126,6 +126,46 @@ def test_restore_clears_a_pending_store_closing_and_keeps_local_dev_mode(tmp_pat
     assert json.loads((data / "dev_mode.json").read_text()) == {"enabled": False}
 
 
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"version": 2, "watchers": [{"enabled": True, "directory": "/Users/someone/Documents"}, {"enabled": True}]},
+        {"watcher_enabled": True, "watcher_directory": "/Users/someone/Documents"},
+    ],
+)
+def test_restore_pauses_scan_watchers_but_keeps_their_folders(tmp_path, settings):
+    data = _data_dir(tmp_path)
+    backup.stage_restore(_zip({"watcher_settings.json": json.dumps(settings).encode()}), data)
+    apply_pending_restore(data)
+
+    restored = json.loads((data / "watcher_settings.json").read_text())
+    if "watchers" in restored:
+        assert [w["enabled"] for w in restored["watchers"]] == [False, False]
+        assert restored["watchers"][0]["directory"] == "/Users/someone/Documents"
+    else:
+        assert restored["watcher_enabled"] is False
+        assert restored["watcher_directory"] == "/Users/someone/Documents"
+
+
+def test_restore_drops_unreadable_watcher_settings(tmp_path):
+    data = _data_dir(tmp_path)
+    backup.stage_restore(_zip({"watcher_settings.json": b"[true]"}), data)
+    apply_pending_restore(data)
+    assert not (data / "watcher_settings.json").exists()
+
+
+def test_restore_keeps_this_computers_ebay_keys_and_drops_tokens(tmp_path):
+    data = _data_dir(tmp_path)
+    (data / "ebay_keys.json").write_text('{"client_id": "local"}')
+    (data / "ebay_tokens_production.json").write_text('{"access_token": "local"}')
+    archive = _zip({"ebay_keys.json": b'{"client_id": "from-backup"}', "ebay_tokens_production.json": b"{}"})
+    backup.stage_restore(archive, data)
+    apply_pending_restore(data)
+
+    assert json.loads((data / "ebay_keys.json").read_text()) == {"client_id": "local"}
+    assert not (data / "ebay_tokens_production.json").exists()
+
+
 def test_restore_refuses_a_damaged_inventory_db(tmp_path):
     data = _data_dir(tmp_path)
     with pytest.raises(backup.RestoreError, match="damaged"):

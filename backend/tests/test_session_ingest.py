@@ -170,6 +170,15 @@ class TestCreateAndUpload:
         raw = list((tmp_path / "data" / "uploads" / "sessions" / "test-user" / session_id / "raw").iterdir())
         assert [p.name for p in raw] == ["000000__evil.jpg"]
 
+    def test_long_filenames_keep_their_extension(self, ingest_client, tmp_path):
+        session_id = _create(ingest_client)
+        long_name = "scan " + "x" * 200 + ".JPG"
+        _upload(ingest_client, session_id, 0, [long_name])
+
+        raw = list((tmp_path / "data" / "uploads" / "sessions" / "test-user" / session_id / "raw").iterdir())
+        assert len(raw) == 1
+        assert raw[0].name.startswith("000000__scan_x") and raw[0].name.endswith(".JPG")
+
 
 # ---------------------------------------------------------------------------
 # Placeholders
