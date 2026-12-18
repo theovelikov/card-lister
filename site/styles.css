@@ -79,7 +79,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
 .skip { position: absolute; left: 16px; top: -100px; z-index: 3; background: var(--panel); padding: 10px }
 .skip:focus { top: 10px }
 header { border-bottom: 1px solid var(--stroke); position: relative; z-index: 2; background: var(--page) }
-.bar, .brand, nav, .github, .badge, .actions, .primary, .source, .platforms, .result, .toolbar, .toolbar b, .confidence, .local .wrap, .installers h3, .installers a, footer .wrap {
+.bar, .brand, nav, .github, .badge, .actions, .primary, .source, .platforms, .result, .local .wrap, .installers h3, .installers a, footer .wrap {
   display: flex;
   align-items: center;
 }
@@ -189,58 +189,17 @@ h1 span {
 }
 
 .card {
-  position: relative;
-  aspect-ratio: .706;
+  position: absolute;
+  width: 39%;
+  height: auto;
+  top: 17%;
   border-radius: 5% / 3.6%;
-  color: #fff3ce;
-  background: linear-gradient(120deg, #fae4b8, #85552e 42%, #fff2b7 67%, #78452a);
-  box-shadow: 0 0 0 1px #060516, 0 16px 32px -7px #04031580;
-  overflow: hidden;
+  box-shadow: 0 16px 32px -7px #04031580;
 }
 
-.card img {
-  position: absolute;
-  width: 97%;
-  height: 97.9%;
-  inset: 1.05% 1.5%;
-  border-radius: 4% / 3%;
-}
-
-.foil {
-  position: absolute;
-  inset: 3% 4%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: end;
-  gap: 3%;
-  padding-bottom: 7%;
-  border: 1px solid #ffe5abc4;
-  border-radius: 3%;
-  text-shadow: 0 1px 4px black;
-  background: linear-gradient(transparent 58%, #0a051081 72%, #080a18ef);
-  font-family: Georgia, serif;
-}
-
-.foil::before, .foil::after {
-  content: "◆";
-  position: absolute;
-  top: -3.6%;
-  left: -3%;
-  color: #ffde98;
-  font-size: .73em;
-}
-
-.foil::after { left: auto; right: -3% }
-.foil strong { font-size: 1em; text-transform: uppercase; font-weight: 500; letter-spacing: .085em; line-height: 1 }
-.foil small { font: 500 .37em Inter, sans-serif; letter-spacing: .12em }
-.foil span { line-height: 1; font-size: .66em; display: flex; gap: .4em; align-items: center }
-.foil span::before, .foil span::after { content: ""; width: 3em; height: 1px; background: linear-gradient(90deg, transparent, #ffedc4) }
-.foil span::after { transform: rotate(180deg) }
-.showcase .card { position: absolute; width: 39%; top: 17%; font-size: 3.55cqw }
-.showcase .ember { left: 7%; transform: rotate(-16deg) }
-.showcase .dusk { right: 7%; transform: rotate(16deg) }
-.showcase .tide { z-index: 1; width: 43%; left: 28.5%; top: 5%; font-size: 4.2cqw }
+.pikachu { left: 4%; transform: rotate(-16deg) }
+.charizard { right: 4%; transform: rotate(16deg) }
+.umbreon { z-index: 1; width: 43%; left: 28.5%; top: 5% }
 .scanner {
   position: absolute;
   inset: 2% 26% 14%;
@@ -294,14 +253,13 @@ h1 span {
   font-size: 3.05cqw;
   font-weight: 650;
   line-height: 1.35;
-  width: 56%;
+  width: 68%;
   padding: 2.5cqw 3cqw;
 }
 
 .tick { display: grid; place-items: center; color: #64efbe; background: #2b4546; border-radius: 50%; width: 6.8cqw; height: 6.8cqw }
 .tick svg { stroke-width: 2.6 }
 .result small { display: block; font-size: 2.23cqw; color: #c7c4d5; font-weight: 480; margin-top: .6cqw }
-.result small span { margin-inline: .3cqw }
 .result div:last-child { text-align: right; margin-left: auto }
 .result div:last-child small { color: #6aebbb }
 .strip, .local { background: var(--surface); border-block: 1px solid var(--stroke) }
@@ -353,18 +311,7 @@ ol.three { margin-top: 42px }
 .titlebar { height: 40px; position: relative; display: flex; gap: 6px; align-items: center; padding: 0 16px; border-bottom: 1px solid var(--stroke); background: var(--panel) }
 .titlebar i { border-radius: 50%; background: var(--muted); opacity: .68; width: 9px; height: 9px }
 .titlebar span { position: absolute; left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 600; color: var(--body) }
-.workspace { padding: 2.5% }
-.toolbar { font-size: 21px; font-weight: 620; gap: 10px; letter-spacing: -.025em }
-.toolbar span { font-weight: 480; font-size: 14px; color: var(--muted) }
-.toolbar b { background: var(--cta); border-radius: 7px; color: white; font-size: 13px; font-weight: 570; margin-left: auto; padding: 8px 14px; gap: 9px; letter-spacing: 0 }
-.batch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.7%; margin-top: 2% }
-.item { display: flex; align-items: center; gap: 7%; padding: 6%; background: var(--panel); border-radius: 12px; border: 1px solid var(--stroke); container-type: inline-size }
-.item .card { width: 41%; font-size: 3.6cqw; box-shadow: 0 2px 8px #09061a33 }
-.item > div > strong, .item > div > small, .item b { display: block }
-.item > div > strong { font-size: 6.4cqw; letter-spacing: -.03em; margin-top: 3cqw }
-.item > div > small { color: var(--body); font-size: 4.55cqw }
-.item b { font-size: 6cqw; font-weight: 600; margin-top: 5cqw }
-.confidence { width: fit-content; gap: 1.6cqw; border-radius: 6px; color: #63ebb3; background: #1e3b36; font-size: 4.3cqw; padding: .65cqw 2.2cqw; font-weight: 550 }
+.window img { display: block; width: 100%; height: auto }
 .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 48px 8%; margin: 68px auto 0; max-width: 1060px }
 .grid article { padding-left: 48px; position: relative }
 .grid svg { position: absolute; left: 0; top: 0; color: var(--accent); width: 27px; height: 27px }
@@ -427,13 +374,6 @@ footer p { width: 100%; font-size: 13px; color: var(--muted) }
   .primary { font-size: 14px; padding: 14px; gap: 7px }
   .split { grid-template-columns: 52% 48% }
   h1 { font-size: 5.65vw }
-  .batch { gap: 12px }
-  .item { flex-direction: column; align-items: stretch; gap: 14px }
-  .item .card { width: 100%; font-size: 8.8cqw }
-  .item > div:last-child { position: relative }
-  .item > div > strong { font-size: 8cqw }
-  .item b { font-size: 7cqw; position: absolute; top: 0; right: 0; margin: 0 }
-  .item > div > small, .confidence { font-size: 6cqw }
   #faq { display: block }
   #faq h2 { margin-bottom: 30px }
   .installers { grid-template-columns: 1fr }
@@ -460,7 +400,7 @@ footer p { width: 100%; font-size: 13px; color: var(--muted) }
   .primary { font-size: 15px; padding: 14px 17px; gap: 9px }
   .platforms { justify-content: center; margin-top: 12px }
   .showcase { width: min(100%, 480px) }
-  .result { width: 66%; padding: 3cqw; font-size: 3.8cqw }
+  .result { width: 88%; padding: 3cqw; font-size: 3.8cqw }
   .result small { font-size: 2.95cqw }
   .tick { width: 8cqw; height: 8cqw }
   .strip { padding-block: 48px }
@@ -481,18 +421,6 @@ footer p { width: 100%; font-size: 13px; color: var(--muted) }
   .local .wrap { text-align: center; flex-direction: column; gap: 18px }
   .local svg { height: 46px; width: 46px }
   .local p, details p { font-size: 15px }
-  .workspace { padding: 14px }
-  .toolbar { font-size: 17px; gap: 6px }
-  .toolbar span { font-size: 12px }
-  .toolbar b { font-size: 12px; padding: 6px 10px }
-  .batch { grid-template-columns: 1fr; margin-top: 14px }
-  .item { padding: 12px; align-items: center; flex-direction: row; gap: 16px }
-  .item .card { width: 72px; font-size: 6px }
-  .item > div:last-child { flex: 1 }
-  .item b { position: static; font-size: 15px; margin-top: 4px }
-  .item > div > strong { margin-top: 3px; font-size: 16px }
-  .item > div > small { font-size: 13px }
-  .confidence { font-size: 11px; padding: 1px 6px; gap: 3px }
   .installers a { font-size: 15px }
   summary { font-size: 16px; padding-block: 18px }
   footer .wrap { gap: 18px }
@@ -507,7 +435,7 @@ footer p { width: 100%; font-size: 13px; color: var(--muted) }
 }
 
 @media (max-width: 355px) {
-  .github svg:last-child, .toolbar span { display: none }
+  .github svg:last-child { display: none }
   .platforms { gap: 5px }
   .installers article { padding: 18px }
   .installers article div { gap: 13px }
