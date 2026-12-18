@@ -14,7 +14,6 @@ shipped_resources = [
     "data/back_wear_model.npz",
     "data/watermark_shape_model.npz",
     "data/back_wear_labels.json",
-    "data/finish_labels_box5_27.json",
 ]
 for relative in shipped_resources:
     path = backend / relative
