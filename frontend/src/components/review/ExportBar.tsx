@@ -165,9 +165,9 @@ export function ExportBar({
           </button>
           <button
             onClick={() => onDownloadCsv("ebay")}
-            disabled={isExporting || listingsCount === 0 || ebayConnected === false}
+            disabled={isExporting || listingsCount === 0}
             className="btn-secondary px-3 py-1.5 text-xs"
-            title={ebayConnected === false ? "Connect eBay account first" : `Download eBay CSV for ${scope}`}
+            title={`Download eBay CSV for ${scope}`}
           >
             {exportingPlatform === "ebay" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
             eBay CSV

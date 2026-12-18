@@ -12,6 +12,7 @@ export function makeAppInfo(overrides: Partial<AppInfo> = {}): AppInfo {
     desktop: true,
     dev_mode: false,
     data_dir: "/Users/me/Documents/Card Lister",
+    restore_error: null,
     card_db: { installed: true, card_count: 42000, version: "card-db-v1", size_bytes: 250_000_000 },
     tesseract: { available: true, version: "5.3.4", path: "/usr/bin/tesseract" },
     ebay: { configured: false, connected: false, broker_available: false, mode: "none" },

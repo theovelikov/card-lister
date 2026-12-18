@@ -140,8 +140,36 @@ def _build_get_seller_list_xml(page: int, end_from: str, end_to: str) -> str:
         "<OutputSelector>Variations</OutputSelector>"
         "<OutputSelector>ListingDetails</OutputSelector>"
         "<OutputSelector>ConditionID</OutputSelector>"
+        "<OutputSelector>Location</OutputSelector>"
+        "<OutputSelector>PostalCode</OutputSelector>"
+        "<OutputSelector>SellerProfiles</OutputSelector>"
         "</GetSellerListRequest>"
     )
+
+
+def _listing_setup(item_el) -> dict:
+    NS = EBAY_XML_NS
+    setup: dict = {}
+    location = xml_text(item_el, "Location").strip()
+    postal_code = xml_text(item_el, "PostalCode").strip()
+    if location:
+        setup["location"] = location
+    if postal_code:
+        setup["postal_code"] = postal_code
+    profiles_el = item_el.find(f"{{{NS}}}SellerProfiles")
+    if profiles_el is not None:
+        profiles = {}
+        for key, container, tag in (
+            ("fulfillment_id", "SellerShippingProfile", "ShippingProfileID"),
+            ("payment_id", "SellerPaymentProfile", "PaymentProfileID"),
+            ("return_id", "SellerReturnProfile", "ReturnProfileID"),
+        ):
+            el = profiles_el.find(f"{{{NS}}}{container}/{{{NS}}}{tag}")
+            if el is not None and el.text:
+                profiles[key] = el.text.strip()
+        if profiles:
+            setup["seller_profiles"] = profiles
+    return setup
 
 
 def _parse_seller_list_item(item_el) -> list[dict]:
@@ -190,6 +218,7 @@ def _parse_seller_list_item(item_el) -> list[dict]:
     item_selling_el = item_el.find(f"{{{NS}}}SellingStatus")
     item_ls_el = item_selling_el.find(f"{{{NS}}}ListingStatus") if item_selling_el is not None else None
     item_listing_status = (item_ls_el.text or "") if item_ls_el is not None else ""
+    setup = _listing_setup(item_el)
 
     # Check for multi-variation listing
     variations_el = item_el.find(f"{{{NS}}}Variations")
@@ -236,6 +265,7 @@ def _parse_seller_list_item(item_el) -> list[dict]:
                 "listing_status": item_listing_status,
                 "start_time": start_time,
                 "end_time": end_time,
+                **setup,
             }
             entries.append(entry)
         if entries:
@@ -265,6 +295,7 @@ def _parse_seller_list_item(item_el) -> list[dict]:
         "listing_status": item_listing_status,
         "start_time": start_time,
         "end_time": end_time,
+        **setup,
     }
     return [entry]
 

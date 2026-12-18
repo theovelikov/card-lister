@@ -8,6 +8,7 @@ export const LEGACY_APP_INFO: AppInfo = {
   desktop: false,
   dev_mode: true,
   data_dir: "",
+  restore_error: null,
   card_db: { installed: true, card_count: 0, version: null, size_bytes: 0 },
   tesseract: { available: true, version: null, path: null },
   ebay: { configured: true, connected: true, broker_available: false, mode: "own_keys" },

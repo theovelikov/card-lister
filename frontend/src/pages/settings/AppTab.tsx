@@ -292,6 +292,16 @@ export default function AppTab() {
         <p className="mt-1 text-sm text-content-muted">Version, where your data lives, backups and app options.</p>
       </div>
 
+      {info.restore_error && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-red-500/25 bg-red-500/[0.06] p-3 text-sm"
+        >
+          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-red-500" />
+          <span className="text-content-primary">{info.restore_error}</span>
+        </div>
+      )}
+
       {legacy && (
         <p className="rounded-lg border border-border bg-inset p-3 text-sm text-content-muted">
           The server running Card Lister is an older version, so these options aren't available yet.

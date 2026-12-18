@@ -84,8 +84,8 @@ export default function SettingsStep({
   return (
     <div className="card-panel">
       {/* Row 1: Session Name + Scan Mode */}
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end">
-        <div className="flex-1">
+      <div className="flex flex-col gap-5 sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="flex-1 sm:min-w-[20rem]">
           <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-content-tertiary">
             Session Name
           </label>

@@ -242,7 +242,7 @@ def _load_back_wear_model() -> dict | None:
     global _back_wear_model
     if _back_wear_model is _UNLOADED:
         try:
-            z = np.load(shipped_data_path("back_wear_model.npz"), allow_pickle=True)
+            z = np.load(shipped_data_path("back_wear_model.npz"), allow_pickle=False)
             _back_wear_model = {
                 "w": z["w"].astype(np.float64),
                 "mu": z["mu"].astype(np.float64),

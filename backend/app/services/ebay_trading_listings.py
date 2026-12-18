@@ -12,7 +12,6 @@ from xml.etree import ElementTree
 
 import httpx
 
-from app.config import settings
 from app.services.ebay_auth import get_user_token
 from app.services.ebay_trading_cache_sync import _remove_cache_item, _update_cache_item
 from app.services.ebay_trading_revise import (
@@ -29,6 +28,7 @@ from app.services.ebay_trading_xml import (
     xml_escape,
     xml_text,
 )
+from app.services.listing_location import require_item_location
 
 logger = logging.getLogger(__name__)
 
@@ -487,8 +487,11 @@ def build_add_fixed_price_item_xml(
     fields += f"<Country>{country}</Country>"
     fields += f"<Currency>{currency}</Currency>"
     fields += f"<DispatchTimeMax>{dispatch_time_max}</DispatchTimeMax>"
-    fields += f"<Location>{xml_escape(location or settings.ebay_item_location)}</Location>"
-    fields += f"<PostalCode>{xml_escape(postal_code or settings.ebay_item_postal_code)}</PostalCode>"
+    location, postal_code = require_item_location(location, postal_code)
+    if location:
+        fields += f"<Location>{xml_escape(location)}</Location>"
+    if postal_code:
+        fields += f"<PostalCode>{xml_escape(postal_code)}</PostalCode>"
     if weight_lbs or weight_oz:
         fields += (
             "<ShippingPackageDetails>"

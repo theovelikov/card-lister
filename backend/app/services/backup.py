@@ -28,7 +28,7 @@ _EXCLUDED_FILES = {
     MANIFEST,
 }
 _EXCLUDED_DIRS = {"card_images", "raw_cache", "sku_backups"}
-_EXCLUDED_SUFFIXES = (".zst", ".tmp", ".pytest.json")
+_EXCLUDED_SUFFIXES = (".zst", ".tmp", ".pytest.json", ".pkl", ".pickle", ".npz", ".npy")
 _STORED_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".gif", ".zip", ".npz", ".pkl"}
 
 
@@ -103,7 +103,7 @@ def write_backup(target: BinaryIO, data_dir: Path | None = None) -> None:
 
 def _safe_member_path(info: zipfile.ZipInfo) -> PurePosixPath | None:
     name = info.filename
-    if "\\" in name or name.startswith("/") or (len(name) > 1 and name[1] == ":"):
+    if not name or "\\" in name or ":" in name or name.startswith("/"):
         raise RestoreError(f"Backup contains an unsafe path: {name}")
     path = PurePosixPath(name)
     if any(part == ".." for part in path.parts):
@@ -113,6 +113,13 @@ def _safe_member_path(info: zipfile.ZipInfo) -> PurePosixPath | None:
     if info.is_dir() or not path.parts:
         return None
     return path
+
+
+def _staging_destination(staging: Path, relative: PurePosixPath) -> Path:
+    dest = staging.joinpath(*relative.parts).resolve()
+    if not dest.is_relative_to(staging.resolve()):
+        raise RestoreError(f"Backup contains an unsafe path: {relative}")
+    return dest
 
 
 def _read_manifest(archive: zipfile.ZipFile) -> dict:
@@ -139,9 +146,9 @@ def stage_restore(source: BinaryIO, data_dir: Path | None = None) -> Path:
         staging = Path(tempfile.mkdtemp(prefix=f".{data_dir.name}-restore-", dir=data_dir.parent))
         try:
             for info, relative in members:
-                if relative is None or str(relative) == MANIFEST:
+                if relative is None or _is_excluded(relative):
                     continue
-                dest = staging.joinpath(*relative.parts)
+                dest = _staging_destination(staging, relative)
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(info) as src, dest.open("wb") as out:
                     shutil.copyfileobj(src, out, 1024 * 1024)

@@ -8,6 +8,8 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+restore_error: str | None = None
+
 CARRY_OVER = ("cards.db", "cards.db-wal", "cards.db-shm", "card_db.json", "card_images")
 
 
@@ -26,6 +28,7 @@ def aside_dir(data_dir: Path) -> Path:
 
 
 def apply_pending_restore(data_dir: Path) -> Path | None:
+    global restore_error
     pending = pending_dir(data_dir)
     if not (pending / "manifest.json").is_file():
         return None
@@ -37,10 +40,16 @@ def apply_pending_restore(data_dir: Path) -> Path | None:
                 source = aside / name
                 if source.exists() and not (pending / name).exists():
                     shutil.move(str(source), str(pending / name))
-        (pending / "manifest.json").unlink()
         os.replace(pending, data_dir)
-    except OSError:
-        logger.exception("Could not apply the pending restore; keeping the current data")
+        (data_dir / "manifest.json").unlink(missing_ok=True)
+    except OSError as exc:
+        restore_error = (
+            f"Restoring your backup failed ({exc}). Your previous data was kept. "
+            "Close any program using the data folder, then restart Card Lister to try again."
+        )
+        logger.exception(
+            "RESTORE FAILED: could not apply the pending restore into %s; keeping the current data", data_dir
+        )
         if aside is not None and aside.exists() and not data_dir.exists():
             for name in CARRY_OVER:
                 source = pending / name

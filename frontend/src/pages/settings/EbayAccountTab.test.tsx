@@ -12,13 +12,14 @@ function ebayInfo(ebay: Partial<AppInfo["ebay"]>): AppInfo {
   return makeAppInfo({ ebay: { configured: false, connected: false, broker_available: false, mode: "none", ...ebay } });
 }
 
-function renderTab(infos: AppInfo[], statuses: EbayAuthStatus[]) {
+function renderTab(infos: AppInfo[], statuses: EbayAuthStatus[], extra: Parameters<typeof mockApi>[0] = {}) {
   const fetchMock = mockApi({
     "GET /api/app/info": () => jsonResponse(infos.length > 1 ? infos.shift() : infos[0]),
     "GET /api/auth/ebay/status": () => jsonResponse(statuses.length > 1 ? statuses.shift() : statuses[0]),
     "GET /api/auth/ebay/login": () => jsonResponse({ auth_url: LOGIN_URL }),
     "GET /api/app/ebay-keys": () => jsonResponse(KEYS),
     "POST /api/auth/ebay/exchange-code": () => jsonResponse({ connected: true, sandbox: false }),
+    ...extra,
   });
   render(
     <AppInfoHarness>
@@ -94,5 +95,47 @@ describe("eBay account tab", () => {
     expect(screen.getByText(/export your cards as a CSV file/i)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /sign in with ebay/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /advanced: use your own/i })).not.toBeInTheDocument();
+  });
+
+  it("needs a client secret before a first save", async () => {
+    const user = userEvent.setup();
+    renderTab([ebayInfo({})], [{ connected: false, sandbox: true }]);
+
+    await user.type(await screen.findByPlaceholderText(/CardList-PRD/), "Me-CardList-PRD-1");
+    await user.type(screen.getByPlaceholderText(/abcdef/), "Me-Me-CardLi-abcdef");
+    const save = screen.getByRole("button", { name: /save keys/i });
+    expect(save).toBeDisabled();
+
+    await user.type(screen.getByPlaceholderText("Your Cert ID"), "PRD-secret");
+    expect(save).toBeEnabled();
+  });
+
+  it("re-reads the eBay environment after saving production keys", async () => {
+    const user = userEvent.setup();
+    const saved = {
+      client_id: "Me-CardList-PRD-1",
+      has_secret: true,
+      ru_name: "Me-Me-CardLi-abcdef",
+      source: "settings",
+    };
+    const fetchMock = renderTab(
+      [ebayInfo({}), ebayInfo({ configured: true, mode: "own_keys" })],
+      [
+        { connected: false, sandbox: true },
+        { connected: false, sandbox: false },
+      ],
+      { "PUT /api/app/ebay-keys": () => jsonResponse(saved) }
+    );
+
+    expect(await screen.findByRole("switch", {}, { timeout: 4000 })).toHaveAttribute("aria-checked", "true");
+    await user.type(await screen.findByPlaceholderText(/CardList-PRD/), saved.client_id);
+    await user.type(screen.getByPlaceholderText("Your Cert ID"), "PRD-secret");
+    await user.type(screen.getByPlaceholderText(/abcdef/), saved.ru_name);
+    await user.click(screen.getByRole("button", { name: /save keys/i }));
+
+    expect(await screen.findByText(/your real eBay store/i)).toBeInTheDocument();
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    const statusCalls = fetchMock.mock.calls.filter(([url]) => url.endsWith("/auth/ebay/status"));
+    expect(statusCalls.length).toBe(2);
   });
 });

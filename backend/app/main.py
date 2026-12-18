@@ -1,6 +1,5 @@
 """Pokemon Card Identifier and eBay Lister - FastAPI Application."""
 
-import asyncio
 import importlib
 import importlib.util
 import logging
@@ -19,9 +18,17 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.config import APP_VERSION, DATA_DIR, FRONTEND_DIR, load_persisted_settings, settings
+from app.config import (
+    APP_VERSION,
+    DATA_DIR,
+    FRONTEND_DIR,
+    load_persisted_settings,
+    settings,
+    write_data_dir_marker,
+)
 from app.db import user_db
 from app.db.database import backfill_set_release_dates, card_count, init_db
+from app.infrastructure.origin_guard import MUTATING_METHODS, is_trusted_origin
 from app.routers import (
     app_info,
     auth,
@@ -57,6 +64,7 @@ async def lifespan(app: FastAPI):
     background_tasks = BackgroundTaskSupervisor()
     background_tasks.start("event-loop-watchdog", event_loop_watchdog())
     load_persisted_settings()
+    write_data_dir_marker()
     dev_mode.migrate()
     init_db()
     from app.db.inventory_db import init_inventory_db
@@ -97,51 +105,9 @@ async def lifespan(app: FastAPI):
         await user_db.init_pool()
         await user_db.init_tables()
 
-    async def warm_identifier_and_start_watchers() -> None:
-        # Building the 576k-card hash index takes ~18 seconds. It must not hold
-        # the lifespan gate closed: the rest of the UI can serve immediately,
-        # and identify requests already execute in a worker pool.
-        if count > 0:
-            from app.services.identification import CardIdentifier
+    from app.services.scan_startup import warm_identifier_and_start
 
-            await asyncio.to_thread(CardIdentifier.get_instance)
-            logger.info("Identification index warmup complete")
-
-        # Watchers depend on identification, so start them only after warmup.
-        if settings.local_dev:
-            from app.routers.watcher import get_watcher_configs
-            from app.services.scan_watcher import start_watcher
-
-            for slot, cfg in enumerate(get_watcher_configs()):
-                if cfg.enabled and cfg.directory:
-                    try:
-                        await asyncio.to_thread(
-                            start_watcher,
-                            slot,
-                            watch_dir=cfg.directory,
-                            debounce_seconds=cfg.debounce_seconds,
-                            mode=cfg.mode,
-                            language=cfg.language,
-                            game=cfg.game,
-                            move_processed=cfg.move_processed,
-                            image_extensions=cfg.image_extensions,
-                        )
-                        logger.info("Watcher %d started, monitoring: %s", slot, cfg.directory)
-                    except Exception as e:
-                        logger.error("Failed to start watcher %d: %s", slot, e)
-
-        # Upload sessions left mid-identification by a restart. The session row
-        # is durable but the job thread isn't, so nothing else would ever finish
-        # them. Also after warmup — a resumed card must not race the index build.
-        from app.services.session_ingest import register_loop, resume_interrupted_jobs
-
-        register_loop(asyncio.get_running_loop(), reset=True)
-        try:
-            await resume_interrupted_jobs()
-        except Exception:
-            logger.exception("Could not resume interrupted ingest sessions")
-
-    background_tasks.start("identifier-warmup", warm_identifier_and_start_watchers())
+    background_tasks.start("identifier-warmup", warm_identifier_and_start(count > 0))
 
     # Guarantee the Performance dashboard recomputes at least daily even when
     # the account is idle (syncs already refresh it on activity). No scheduler
@@ -255,6 +221,19 @@ app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 # rewrites Host via changeOrigin), the Chrome extension (127.0.0.1:8000), and
 # TestClient.
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "testserver"})
+
+
+@app.middleware("http")
+async def cross_site_write_guard(request, call_next):
+    if settings.local_dev and request.method in MUTATING_METHODS:
+        origin = request.headers.get("origin")
+        own_origin = f"{request.url.scheme}://{request.url.netloc}"
+        if origin is not None and not is_trusted_origin(
+            origin, own_origin, settings.cors_origins, settings.tailnet_host
+        ):
+            logger.warning("Rejected cross-site %s %s from origin %r", request.method, request.url.path, origin)
+            return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)
+    return await call_next(request)
 
 
 # Added last, so it wraps everything else and runs first: a request for an

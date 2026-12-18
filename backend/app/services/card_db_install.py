@@ -6,7 +6,7 @@ import logging
 import os
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import requests
@@ -24,6 +24,7 @@ _CHUNK = 1024 * 1024
 _lock = threading.Lock()
 _status: dict = {"state": "idle", "bytes_done": 0, "bytes_total": 0, "error": None}
 _thread: threading.Thread | None = None
+_installed_callbacks: list[Callable[[], object]] = []
 
 
 class CardDbInstallError(Exception):
@@ -74,6 +75,22 @@ def wait(timeout: float | None = None) -> None:
         thread.join(timeout)
 
 
+def on_installed(callback: Callable[[], object]) -> None:
+    with _lock:
+        _installed_callbacks.append(callback)
+
+
+def _notify_installed() -> None:
+    with _lock:
+        callbacks = list(_installed_callbacks)
+        _installed_callbacks.clear()
+    for callback in callbacks:
+        try:
+            callback()
+        except Exception:
+            logger.exception("Card database post-install step failed")
+
+
 def _run(url: str) -> None:
     try:
         install(url)
@@ -81,6 +98,8 @@ def _run(url: str) -> None:
     except Exception as exc:
         logger.exception("Card database install failed")
         _update(state="error", error=str(exc) or exc.__class__.__name__)
+        return
+    _notify_installed()
 
 
 def _download(url: str, dest: Path) -> str:

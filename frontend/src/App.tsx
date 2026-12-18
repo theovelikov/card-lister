@@ -1,5 +1,5 @@
 import { IS_LOCAL_DEV } from "@/lib/mode";
-import { ChevronLeft, Database, Loader2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChevronLeft, Loader2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import BackgroundOverlay from "./components/BackgroundOverlay";
@@ -10,6 +10,7 @@ import { MobileTabBar } from "./components/mobile/MobileTabBar";
 import { NavigationBlockerDialog } from "./components/NavigationBlockerDialog";
 import { OverlayPicker } from "./components/OverlayPicker";
 import ProtectedRoute from "./components/ProtectedRoute";
+import { LimitedModeBanner } from "./components/setup/LimitedModeBanner";
 import { SetupFlow } from "./components/setup/SetupFlow";
 import { SidebarLogo } from "./components/SidebarLogo";
 import { SidebarNav } from "./components/SidebarNav";
@@ -21,7 +22,7 @@ import { AppProvider, useAppState } from "./hooks/useAppState";
 import { useAuth } from "./hooks/useAuth";
 import { BackgroundOverlayProvider } from "./hooks/useBackgroundOverlay";
 import { NavigationGuardProvider } from "./hooks/useNavigationGuard";
-import { usePersistentState } from "./hooks/usePersistentState";
+import { useSetupGate } from "./hooks/useSetupGate";
 import { APP_VERSION } from "./lib/constants";
 import LoginPage from "./pages/LoginPage";
 import { RestockPage } from "./pages/optionalPages";
@@ -193,41 +194,6 @@ const TAB_ROOTS = new Set(["/ship", "/lookup", "/more"]);
 
 function isTabRoot(pathname: string) {
   return TAB_ROOTS.has(pathname) || pathname === "/review" || pathname.startsWith("/review/");
-}
-
-function LimitedModeBanner({ onResume }: { onResume: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-500/20 bg-amber-500/[0.08] px-4 py-2 text-sm">
-      <Database size={15} className="shrink-0 text-amber-500" />
-      <span className="flex-1 text-content-primary">
-        Limited mode — the card database isn't installed, so scans can't be recognized yet.
-      </span>
-      <button onClick={onResume} className="btn-secondary py-1 text-xs">
-        Resume setup
-      </button>
-    </div>
-  );
-}
-
-function useSetupGate() {
-  const { info, loaded, refresh } = useAppInfo();
-  const [dismissed, setDismissed] = usePersistentState("setup-dismissed", false);
-  const navigate = useNavigate();
-  const needsSetup = loaded && !info.card_db.installed;
-
-  const finish = async () => {
-    setDismissed(true);
-    await refresh();
-    navigate("/");
-  };
-
-  return {
-    showSetup: needsSetup && !dismissed,
-    showBanner: needsSetup && dismissed,
-    dismiss: () => setDismissed(true),
-    resume: () => setDismissed(false),
-    finish: () => void finish(),
-  };
 }
 
 function AuthenticatedApp() {

@@ -10,7 +10,8 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --publish never"
+    "dist": "electron-builder --publish never",
+    "test": "node --test"
   },
   "devDependencies": {
     "electron": "45.6.1",

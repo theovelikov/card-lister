@@ -687,7 +687,7 @@ def _npz_meta(path: Path, keys: list[str]) -> dict:
         return {"exists": False}
     meta: dict = {"exists": True, "mtime": _now_from_mtime(path)}
     try:
-        z = np.load(path, allow_pickle=True)
+        z = np.load(path, allow_pickle=False)
         for k in keys:
             if k in z:
                 v = z[k]

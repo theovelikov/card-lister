@@ -69,6 +69,8 @@ export interface EbayExportSettings {
   payment_policy_id?: string;
   return_policy_id?: string;
   merchant_location_key?: string;
+  item_location?: string;
+  item_postal_code?: string;
 }
 
 export interface EbayPolicyItem {

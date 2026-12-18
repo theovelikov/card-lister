@@ -27,7 +27,7 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app.config import load_persisted_settings, settings
+from app.config import load_persisted_settings
 
 load_persisted_settings()
 
@@ -40,6 +40,7 @@ from app.services.ebay_trading_api import (
     add_fixed_price_item,
     build_add_fixed_price_item_xml,
 )
+from app.services.listing_location import ListingSetupError, require_item_location, seller_profiles
 
 # ---------------------------------------------------------------------------
 # Listing configuration
@@ -81,12 +82,6 @@ ITEM_SPECIFICS = {
     "Game": "Pokémon TCG",
     "Manufacturer": "Nintendo",
     "Country/Region of Manufacture": "United States",
-}
-
-SELLER_PROFILES = {
-    "fulfillment_id": settings.ebay_fulfillment_policy_id,
-    "payment_id": settings.ebay_payment_policy_id,
-    "return_id": settings.ebay_return_policy_id,
 }
 
 DESCRIPTION_HTML = """\
@@ -382,6 +377,13 @@ async def run(*, execute: bool, verify: bool, pool: int, sync: str | None) -> No
         await sync_quantities(sync, pool, execute)
         return
 
+    try:
+        location, postal_code = require_item_location()
+        profiles = seller_profiles()
+    except ListingSetupError as exc:
+        print(f"ERROR: {exc}")
+        sys.exit(1)
+
     print(f"Pool: {pool} cards\n")
 
     variations = compute_quantities(pool)
@@ -430,7 +432,9 @@ async def run(*, execute: bool, verify: bool, pool: int, sync: str | None) -> No
         variation_name=VARIATION_NAME,
         picture_urls=picture_urls,
         item_specifics=ITEM_SPECIFICS,
-        seller_profiles=SELLER_PROFILES,
+        seller_profiles=profiles,
+        location=location,
+        postal_code=postal_code,
         weight_lbs=1,
         weight_oz=0,
         package_type="PackageThickEnvelope",

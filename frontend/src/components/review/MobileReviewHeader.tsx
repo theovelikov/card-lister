@@ -362,7 +362,7 @@ export function MobileReviewHeader(props: MobileReviewHeaderProps) {
           spin={exportingPlatform === "ebay"}
           label="Download eBay CSV"
           hint={scope}
-          disabled={isExporting || listingsCount === 0 || ebayConnected === false}
+          disabled={isExporting || listingsCount === 0}
           onClick={() => {
             onDownloadCsv("ebay");
             setMenuOpen(false);

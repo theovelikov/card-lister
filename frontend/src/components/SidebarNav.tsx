@@ -12,6 +12,7 @@ import {
   Layers,
   Microscope,
   Printer,
+  Search,
   Settings,
   Upload as UploadIcon,
 } from "lucide-react";
@@ -54,6 +55,7 @@ const navSections: NavSection[] = [
       // "History" said nothing about what's in there — these are past scan
       // sessions, which is what the page itself calls them.
       { to: "/sessions", icon: Layers, label: "Sessions", tint: "text-rose-400" },
+      { to: "/lookup", icon: Search, label: "Lookup", tint: "text-teal-400" },
       { to: "/print-label", icon: Printer, label: "Print Label", tint: "text-emerald-400" },
       ...(RestockPage ? [restockItem] : []),
       { to: "/grader", icon: Microscope, label: "Virtual Grader", tint: "text-sky-400" },

@@ -32,13 +32,15 @@ async function pickPort() {
 function backendCommand() {
   if (app.isPackaged) {
     const exe = isWindows ? "cardlister-backend.exe" : "cardlister-backend";
-    return { command: path.join(process.resourcesPath, "backend", exe), args: [] };
+    const cwd = path.join(process.resourcesPath, "backend");
+    return { command: path.join(cwd, exe), args: [], cwd };
   }
   const venvPython = isWindows
     ? path.join(repoRoot, "backend", ".venv", "Scripts", "python.exe")
     : path.join(repoRoot, "backend", ".venv", "bin", "python");
   const python = process.env.CARDLISTER_PYTHON || venvPython;
-  return { command: python, args: [path.join(repoRoot, "backend", "desktop_entry.py")] };
+  const cwd = path.join(repoRoot, "backend");
+  return { command: python, args: [path.join(cwd, "desktop_entry.py")], cwd };
 }
 
 function resourceDir(name) {
@@ -70,7 +72,7 @@ function searchPath() {
 
 async function startBackend({ dataDir, log }) {
   const port = await pickPort();
-  const { command, args } = backendCommand();
+  const { command, args, cwd } = backendCommand();
   const env = {
     ...process.env,
     PATH: searchPath(),
@@ -86,7 +88,7 @@ async function startBackend({ dataDir, log }) {
   if (fs.existsSync(path.join(frontendDir, "index.html"))) env.CARDLISTER_FRONTEND_DIR = frontendDir;
   log.line(`starting backend: ${command} ${args.join(" ")} port=${port} data=${dataDir}`);
   const child = spawn(command, args, {
-    cwd: dataDir,
+    cwd,
     env,
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,

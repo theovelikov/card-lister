@@ -123,6 +123,37 @@ export default function ListingsTab() {
           </div>
         )}
       </div>
+
+      <div>
+        <h3 className="text-sm font-medium text-content-secondary">Item location</h3>
+        <p className="mt-0.5 text-xs text-content-muted">
+          Where your cards ship from. eBay shows this on listings and needs it to create new ones.
+        </p>
+        <div className="mt-2 grid max-w-lg gap-3 sm:grid-cols-[1fr_10rem]">
+          <label className="block text-xs text-content-muted">
+            City, state
+            <input
+              type="text"
+              value={s.item_location ?? ""}
+              onChange={(e) => update({ item_location: e.target.value })}
+              className="input-field mt-1"
+              placeholder="Springfield, IL"
+              autoComplete="address-level2"
+            />
+          </label>
+          <label className="block text-xs text-content-muted">
+            ZIP / postal code
+            <input
+              type="text"
+              value={s.item_postal_code ?? ""}
+              onChange={(e) => update({ item_postal_code: e.target.value })}
+              className="input-field mt-1"
+              placeholder="62701"
+              autoComplete="postal-code"
+            />
+          </label>
+        </div>
+      </div>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -102,7 +103,15 @@ async def ebay_exchange_code(body: ExchangeCodeRequest):
     if not code:
         raise HTTPException(status_code=400, detail="Authorization code is required")
     try:
-        await exchange_code_for_tokens(code)
+        if await asyncio.to_thread(ebay_broker.sign_in_mode) == "broker":
+            if not ebay_broker.consume_latest_state():
+                raise HTTPException(
+                    status_code=400,
+                    detail="Start the eBay sign-in from Card Lister first, then paste the code eBay shows you.",
+                )
+            await exchange_code_via_broker(code)
+        else:
+            await exchange_code_for_tokens(code)
     except RuntimeError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return get_auth_status()

@@ -155,6 +155,10 @@ export default function EbayAccountTab() {
     fetchStatus();
   }, [fetchStatus]);
 
+  const handleKeysSaved = () => {
+    void Promise.all([refresh(), fetchStatus()]);
+  };
+
   const handleOpenConsent = async () => {
     setError(null);
     try {
@@ -252,7 +256,7 @@ export default function EbayAccountTab() {
         </div>
       )}
 
-      {!legacy && !brokerMode && <DeveloperKeysSection onSaved={() => void refresh()} />}
+      {!legacy && !brokerMode && <DeveloperKeysSection onSaved={handleKeysSaved} />}
 
       {!brokerMode && (
         <div className="rounded-lg border border-border bg-inset p-4">
@@ -350,7 +354,7 @@ export default function EbayAccountTab() {
       {!status?.connected && brokerMode && (
         <div className="space-y-4">
           <BrokerSignInSection onConnected={() => void fetchStatus()} />
-          <OwnKeysDisclosure onSaved={() => void refresh()} />
+          <OwnKeysDisclosure onSaved={handleKeysSaved} />
         </div>
       )}
       {!status?.connected && !brokerMode && (

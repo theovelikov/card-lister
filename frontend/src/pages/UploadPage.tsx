@@ -1,4 +1,5 @@
 import { notifyIngestStarted } from "@/hooks/useActiveIngests";
+import { useAppInfo } from "@/hooks/useAppInfo";
 import { useAppState } from "@/hooks/useAppState";
 import { useGuardedNavigate } from "@/hooks/useNavigationGuard";
 import { fetchSets, type CardSet } from "@/lib/api";
@@ -118,13 +119,16 @@ export default function UploadPage() {
     localStorage.setItem(STORAGE_KEYS.setFilter, JSON.stringify(selectedSetIds));
   }, [selectedSetIds]);
 
+  const cardDbInstalled = useAppInfo().info.card_db.installed;
   const setFilterMountedRef = useRef(false);
   useEffect(() => {
+    if (!cardDbInstalled) return;
     fetchSets(language, game)
       .then(setAllSets)
-      .catch(() => {
-        /* best-effort: set list is non-critical */
-      });
+      .catch(() => {});
+  }, [language, game, cardDbInstalled]);
+
+  useEffect(() => {
     // Clear the set filter whenever the (game, language) partition changes —
     // set ids from one partition don't exist in another.
     if (setFilterMountedRef.current) {

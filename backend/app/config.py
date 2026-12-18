@@ -27,6 +27,17 @@ DESKTOP = os.environ.get("CARDLISTER_DESKTOP", "").strip() == "1"
 apply_pending_restore(DATA_DIR)
 
 
+DATA_DIR_MARKER = "card-lister.json"
+
+
+def write_data_dir_marker() -> None:
+    marker = DATA_DIR / DATA_DIR_MARKER
+    if marker.exists():
+        return
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(marker, json.dumps({"app": "Card Lister", "created_by_version": APP_VERSION}))
+
+
 def shipped_data_path(name: str) -> Path:
     override = DATA_DIR / name
     if override.exists():

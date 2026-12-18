@@ -114,6 +114,7 @@ export function EbayKeysForm({ onSaved }: { onSaved?: (keys: EbayKeys) => void }
   }
 
   const secretPlaceholder = keys.has_secret ? "Saved — leave blank to keep it" : "Your Cert ID";
+  const missingSecret = !keys.has_secret && !clientSecret.trim();
 
   return (
     <div className="space-y-4">
@@ -138,6 +139,7 @@ export function EbayKeysForm({ onSaved }: { onSaved?: (keys: EbayKeys) => void }
             onChange={(e) => setClientSecret(e.target.value)}
             placeholder={secretPlaceholder}
             autoComplete="new-password"
+            required={!keys.has_secret}
           />
         </label>
         <label className="block">
@@ -151,7 +153,11 @@ export function EbayKeysForm({ onSaved }: { onSaved?: (keys: EbayKeys) => void }
           />
         </label>
         <div className="flex items-center gap-3">
-          <button type="submit" className="btn-primary" disabled={saving || !clientId.trim() || !ruName.trim()}>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={saving || !clientId.trim() || !ruName.trim() || missingSecret}
+          >
             {saving ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
             {saving ? "Saving…" : "Save keys"}
           </button>

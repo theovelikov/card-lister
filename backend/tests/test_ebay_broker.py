@@ -213,3 +213,48 @@ def test_env_override_skips_discovery(monkeypatch):
         route = respx.get(ebay_broker.SITE_CONFIG_URL).respond(200, json={"ebay_broker_url": "https://b.example"})
         assert ebay_broker.broker_url() == "http://127.0.0.1:8787"
         assert route.call_count == 0
+
+
+def test_stateless_legacy_callback_never_uses_the_broker(client, broker_env):
+    _login_state(client)
+    with respx.mock:
+        route = respx.post(f"{BROKER}/ebay/token").respond(200, json={"access_token": "AT", "expires_in": 7200})
+        resp = client.get("/api/auth/ebay/callback", params={"code": "attacker-code"}, follow_redirects=False)
+    assert resp.status_code == 400
+    assert route.call_count == 0
+    assert not (broker_env["dir"] / "ebay_tokens_production.json").exists()
+
+
+def test_pasted_code_in_broker_mode_needs_a_login_the_app_started(client, broker_env):
+    with respx.mock:
+        route = respx.post(f"{BROKER}/ebay/token").respond(200, json={"access_token": "AT", "expires_in": 7200})
+        unsolicited = client.post("/api/auth/ebay/exchange-code", json={"code": "attacker-code"})
+        state = _login_state(client)
+        pasted = client.post("/api/auth/ebay/exchange-code", json={"code": "my-code"})
+        replayed = client.post("/api/auth/ebay/exchange-code", json={"code": "my-code"})
+    assert unsolicited.status_code == 400 and "Start the eBay sign-in" in unsolicited.json()["detail"]
+    assert pasted.status_code == 200 and pasted.json()["connected"] is True
+    assert replayed.status_code == 400
+    assert route.call_count == 1
+    assert state not in ebay_broker._pending_states
+
+
+def test_pasted_code_ignores_expired_login_states(client, broker_env, monkeypatch):
+    ebay_broker._pending_states["stale"] = time.time() - ebay_broker.STATE_TTL_SECONDS - 1
+    with respx.mock:
+        route = respx.post(f"{BROKER}/ebay/token").respond(200, json={"access_token": "AT", "expires_in": 7200})
+        resp = client.post("/api/auth/ebay/exchange-code", json={"code": "c"})
+    assert resp.status_code == 400 and route.call_count == 0
+
+
+def test_own_keys_callback_and_pasted_code_exchange_with_own_keys(client, broker_env, monkeypatch):
+    config.save_ebay_keys("Own-PRD-1", "own-secret", "Own-RuName")
+    monkeypatch.setattr(config.settings, "ebay_use_sandbox", False)
+    with respx.mock:
+        broker = respx.post(f"{BROKER}/ebay/token").respond(200, json={"access_token": "B", "expires_in": 7200})
+        own = respx.post(ebay_auth.PROD_TOKEN_URL).respond(200, json={"access_token": "own", "expires_in": 7200})
+        callback = client.get("/api/auth/ebay/callback", params={"code": "c1"}, follow_redirects=False)
+        pasted = client.post("/api/auth/ebay/exchange-code", json={"code": "c2"})
+    assert callback.status_code == 307 and "ebay_connected=true" in callback.headers["location"]
+    assert pasted.status_code == 200
+    assert own.call_count == 2 and broker.call_count == 0

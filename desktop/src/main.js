@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { app, BrowserWindow, Menu, dialog, shell } = require("electron");
 const { readConfig, writeConfig } = require("./config");
+const { dataFolderFor } = require("./dataFolder");
 const { RotatingLog } = require("./log");
 const { startBackend, waitForHealth, stopBackend } = require("./backend");
 const { checkForUpdates, scheduleUpdateChecks } = require("./updates");
@@ -57,7 +58,8 @@ async function resolveDataDir() {
       cancelId: 2,
     });
     if (response === 2) return null;
-    const chosen = response === 0 ? fallback : await chooseFolder("Choose a folder for Card Lister data", fallback);
+    const picked = response === 0 ? fallback : await chooseFolder("Choose a folder for Card Lister data", fallback);
+    const chosen = picked && picked !== fallback ? dataFolderFor(picked) : picked;
     if (chosen) {
       fs.mkdirSync(chosen, { recursive: true });
       writeConfig({ dataDir: chosen });
@@ -68,7 +70,8 @@ async function resolveDataDir() {
 
 async function changeDataDir() {
   const current = currentDataDir();
-  const chosen = await chooseFolder("Choose a new folder for Card Lister data", current || defaultDataDir());
+  const picked = await chooseFolder("Choose a new folder for Card Lister data", current || defaultDataDir());
+  const chosen = picked && dataFolderFor(picked);
   if (!chosen || chosen === current) return;
   const { response } = await dialog.showMessageBox(mainWindow, {
     type: "question",

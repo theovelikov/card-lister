@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
 from app.config import APP_VERSION, DATA_DIR, DESKTOP, save_ebay_keys, save_ebay_mode, settings, stored_ebay_keys
+from app.infrastructure import data_restore
 from app.services import backup, card_db_install, dev_mode, ebay_broker
 from app.services.ebay_auth import get_auth_status
 from app.services.tesseract import tesseract_info
@@ -43,6 +44,7 @@ async def app_info():
         "desktop": DESKTOP,
         "dev_mode": dev_mode.is_enabled(),
         "data_dir": str(DATA_DIR),
+        "restore_error": data_restore.restore_error,
         "card_db": card_db,
         "tesseract": tesseract,
         "ebay": {

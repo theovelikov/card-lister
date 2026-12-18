@@ -214,8 +214,9 @@ async def exchange_code_for_tokens(auth_code: str) -> EbayTokens:
     The auth code is URL-decoded before sending because httpx will
     re-encode the form body, per eBay's documentation.
     """
-    mode = await asyncio.to_thread(ebay_broker.sign_in_mode)
-    return await _exchange(auth_code, via_broker=mode == "broker")
+    if not (settings.active_client_id and settings.active_client_secret and settings.active_ru_name):
+        raise RuntimeError("eBay developer keys are not set up. Use Connect eBay to sign in instead.")
+    return await _exchange(auth_code, via_broker=False)
 
 
 async def _refresh_via_broker(tokens: EbayTokens) -> httpx.Response | None:

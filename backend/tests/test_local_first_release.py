@@ -86,7 +86,7 @@ def test_env_dirs_route_data_and_resources(tmp_path):
 def test_health_and_info_shape(client):
     assert client.get("/api/health").json() == {"ok": True}
     info = client.get("/api/app/info").json()
-    assert set(info) == {"version", "desktop", "dev_mode", "data_dir", "card_db", "tesseract", "ebay"}
+    assert set(info) == {"version", "desktop", "dev_mode", "data_dir", "restore_error", "card_db", "tesseract", "ebay"}
     assert set(info["card_db"]) == {"installed", "card_count", "version", "size_bytes"}
     assert set(info["tesseract"]) == {"available", "version", "path"}
     assert set(info["ebay"]) == {"configured", "connected", "broker_available", "mode"}

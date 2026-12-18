@@ -8,9 +8,19 @@ datas = [
     (str(backend / "app" / "assets"), "app/assets"),
     (str(backend / "app" / "services" / "identification" / "assets"), "app/services/identification/assets"),
 ]
-for pattern in ("app/db/*.csv", "data/*.npz", "data/*.json"):
-    for path in sorted(backend.glob(pattern)):
-        datas.append((str(path), "resources"))
+shipped_resources = [
+    "app/db/tcgplayer_skus.csv",
+    "app/db/tcgplayer_skus_ja.csv",
+    "data/back_wear_model.npz",
+    "data/watermark_shape_model.npz",
+    "data/back_wear_labels.json",
+    "data/finish_labels_box5_27.json",
+]
+for relative in shipped_resources:
+    path = backend / relative
+    if not path.is_file():
+        raise SystemExit(f"missing shipped resource: {relative}")
+    datas.append((str(path), "resources"))
 
 hiddenimports = (
     collect_submodules("app", filter=lambda name: ".tests" not in name)

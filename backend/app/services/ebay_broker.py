@@ -110,5 +110,16 @@ def consume_state(state: str) -> bool:
     return created is not None and time.time() - created <= STATE_TTL_SECONDS
 
 
+def consume_latest_state() -> bool:
+    now = time.time()
+    with _state_lock:
+        live = {key: created for key, created in _pending_states.items() if now - created <= STATE_TTL_SECONDS}
+        if not live:
+            _pending_states.clear()
+            return False
+        del _pending_states[max(live, key=live.__getitem__)]
+    return True
+
+
 def login_url(port: int) -> str:
     return f"{broker_url()}/ebay/login?{urlencode({'port': port, 'state': _new_state()})}"

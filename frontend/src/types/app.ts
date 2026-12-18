@@ -14,6 +14,7 @@ export interface AppInfo {
   desktop: boolean;
   dev_mode: boolean;
   data_dir: string;
+  restore_error: string | null;
   card_db: { installed: boolean; card_count: number; version: string | null; size_bytes: number };
   tesseract: { available: boolean; version: string | null; path: string | null };
   ebay: { configured: boolean; connected: boolean; broker_available: boolean; mode: EbaySignInMode };

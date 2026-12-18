@@ -4,9 +4,9 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AppTab from "./AppTab";
 
-function renderTab(restore: () => Response) {
+function renderTab(restore: () => Response, restoreError: string | null = null) {
   const fetchMock = mockApi({
-    "GET /api/app/info": () => jsonResponse(makeAppInfo()),
+    "GET /api/app/info": () => jsonResponse(makeAppInfo({ restore_error: restoreError })),
     "GET /api/app/card-db/status": () => jsonResponse({ state: "idle", bytes_done: 0, bytes_total: 0, error: null }),
     "POST /api/app/restore": restore,
   });
@@ -33,6 +33,17 @@ describe("App settings tab", () => {
     renderTab(() => jsonResponse({ ok: true, restart_required: true }));
     expect(await screen.findByText("/Users/me/Documents/Card Lister")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /back up everything/i })).toHaveAttribute("href", "/api/app/backup");
+  });
+
+  it("shows a failed restore swap in red", async () => {
+    renderTab(() => jsonResponse({ ok: true, restart_required: true }), "Restoring your backup failed (in use).");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Restoring your backup failed (in use).");
+  });
+
+  it("shows no restore notice when the last restore went fine", async () => {
+    renderTab(() => jsonResponse({ ok: true, restart_required: true }));
+    await screen.findByText("/Users/me/Documents/Card Lister");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("asks for confirmation before restoring and then says to restart", async () => {

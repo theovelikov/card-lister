@@ -28,6 +28,7 @@ describe("developer mode navigation", () => {
     expect(screen.getByText("Upload")).toBeInTheDocument();
     expect(screen.queryByText("Restock")).not.toBeInTheDocument();
     expect(screen.getByText("Card Kingdom")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Lookup" })).toHaveAttribute("href", "/lookup");
   });
 
   it("shows Restock in the sidebar when developer mode is on", async () => {
