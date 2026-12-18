@@ -45,7 +45,7 @@ _CARD = {
 
 
 @pytest.fixture
-def watcher_env(tmp_path, monkeypatch):
+def watcher_env(tmp_path, monkeypatch, inventory_db_path):
     """Isolated watcher/session DBs, tmp DATA_DIR, and a stub identifier."""
     monkeypatch.setattr(watcher_db, "_SQLITE_PATH", tmp_path / "watcher.db")
     monkeypatch.setattr(watcher_db, "_sqlite_initialized", False)

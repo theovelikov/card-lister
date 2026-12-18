@@ -39,7 +39,13 @@ def _score(card_id: str, distance: int, combined: float | None = None):
     )
 
 
-def test_set_only_ocr_promotes_correct_same_art_printing():
+@pytest.fixture
+def ddn_vocab(monkeypatch):
+    monkeypatch.setattr(mtg_identify, "_mtg_set_ids", lambda: frozenset({"cns", "ddn", "plst"}))
+    monkeypatch.setattr(mtg_identify, "_printed_totals", dict)
+
+
+def test_set_only_ocr_promotes_correct_same_art_printing(ddn_vocab):
     """A readable DDN set line must beat CNS's small raw-phash advantage."""
     scored = [
         _score("mtg-cns-83-en", 4),
@@ -57,7 +63,7 @@ def test_set_only_ocr_promotes_correct_same_art_printing():
     assert reranked[0].card_id == "mtg-ddn-61-en"
 
 
-def test_set_only_ocr_does_not_promote_distant_image_match():
+def test_set_only_ocr_does_not_promote_distant_image_match(ddn_vocab):
     scored = [_score("mtg-cns-83-en", 4), _score("mtg-ddn-61-en", 13)]
     cards = {
         "mtg-cns-83-en": _card("mtg-cns-83-en", "cns", "83"),

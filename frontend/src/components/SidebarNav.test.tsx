@@ -7,6 +7,7 @@ import { SidebarNav } from "./SidebarNav";
 
 vi.mock("@/components/UserSection", () => ({ UserSection: () => null }));
 vi.mock("@/components/ThemePicker", () => ({ ThemePicker: () => null }));
+vi.mock("@/pages/optionalPages", () => ({ RestockPage: () => null }));
 
 function renderWithInfo(ui: ReactNode) {
   return render(<AppInfoHarness>{ui}</AppInfoHarness>);

@@ -95,18 +95,29 @@ def test_candidate_upsert_keeps_user_fields(inventory_db_path):
 
 
 def test_phone_sized_photo_is_bounded(tmp_path, monkeypatch):
-    # A 12 MP-class photo must not scale work with the source: the card is
-    # capped at MAX_CARD_W px wide and the whole analysis stays quick.
     import time
+
+    import cv2
 
     from app.services.grader.rectify import MAX_CARD_W
 
     monkeypatch.setattr(grader_service, "UPLOAD_ROOT", tmp_path)
     card, mask = card_rgb(2700, (130, 130, 130, 130))
-    image = photo(card, mask, margin=450, rotate_deg=1.0)
-    assert image.size[0] * image.size[1] > 11_000_000
-    start = time.monotonic()
-    result = grader_service.analyze_images(image, None, slab=None, analysis_id="big")
-    assert time.monotonic() - start < 8.0
+
+    def analyze(margin: int):
+        image = photo(card, mask, margin=margin, rotate_deg=1.0)
+        start = time.process_time()
+        result = grader_service.analyze_images(image, None, slab=None, analysis_id=f"m{margin}")
+        return image.size[0] * image.size[1], time.process_time() - start, result
+
+    threads = cv2.getNumThreads()
+    cv2.setNumThreads(1)
+    try:
+        phone_px, phone_cpu, result = analyze(100)
+        huge_px, huge_cpu, _ = analyze(1200)
+    finally:
+        cv2.setNumThreads(threads)
+    assert phone_px > 11_000_000 and huge_px > 2.5 * phone_px
+    assert huge_cpu < 1.5 * phone_cpu
     assert result.front is not None and 0.95 * MAX_CARD_W <= result.front.width <= MAX_CARD_W
     assert result.front.centering.lr[0] == pytest.approx(50.0, abs=1.0)

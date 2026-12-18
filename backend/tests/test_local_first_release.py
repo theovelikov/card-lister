@@ -176,8 +176,8 @@ def test_restock_router_is_gated(client, fresh_dev_mode, monkeypatch):
 def test_app_boots_without_restock_modules(tmp_path):
     backend = tmp_path / "backend"
     shutil.copytree(BACKEND_DIR / "app", backend / "app", ignore=shutil.ignore_patterns("__pycache__", "*.csv"))
-    (backend / "app" / "routers" / "restock.py").unlink()
-    shutil.rmtree(backend / "app" / "services" / "restock")
+    (backend / "app" / "routers" / "restock.py").unlink(missing_ok=True)
+    shutil.rmtree(backend / "app" / "services" / "restock", ignore_errors=True)
     script = "from app.main import app\nprint(any(getattr(r, 'path', '').startswith('/api/restock') for r in app.routes))\n"
     clean = {k: v for k, v in os.environ.items() if not k.startswith("CARDLISTER_")}
     result = subprocess.run(

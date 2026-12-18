@@ -87,7 +87,7 @@ def test_inventory_api_fallback_also_writes_cache():
     assert mock_cache.call_args.kwargs["quantity"] == 1
 
 
-def test_failed_revise_leaves_cache_alone():
+def test_failed_revise_leaves_cache_alone(inventory_db_path):
     """eBay refused the change — the cache must keep showing eBay's real value."""
     with (
         patch(_P_SEARCH, return_value="ITEM-123"),

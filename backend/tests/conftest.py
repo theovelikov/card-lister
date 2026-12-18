@@ -1,5 +1,7 @@
+import atexit
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -67,6 +69,31 @@ def _ensure_subprocess_readable_tmpdir() -> None:
 
 _ensure_subprocess_readable_tmpdir()
 
+
+def _catalog_has_cards(path: Path) -> bool:
+    if not path.exists():
+        return False
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            return conn.execute("SELECT 1 FROM cards LIMIT 1").fetchone() is not None
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+
+
+def _isolate_data_dir() -> None:
+    data_dir = Path(tempfile.mkdtemp(prefix="cardlister-test-data-"))
+    atexit.register(shutil.rmtree, data_dir, ignore_errors=True)
+    repo_cards = BACKEND_DIR / "data" / "cards.db"
+    if _catalog_has_cards(repo_cards):
+        (data_dir / "cards.db").symlink_to(repo_cards)
+    os.environ["CARDLISTER_DATA_DIR"] = str(data_dir)
+
+
+_isolate_data_dir()
+
 from app.db.database import DB_PATH, init_db
 from app.models.card import Card, EbayExportSettings, EbayListing, EbayListingItem
 
@@ -74,9 +101,28 @@ SCANS_DIR = Path(__file__).resolve().parent / "fixtures" / "scans"
 ITERATIONS = int(os.environ.get("IDENTIFICATION_ITERATIONS", "1"))
 
 
+def pytest_collection_modifyitems(config, items):
+    if _catalog_has_cards(DB_PATH):
+        return
+    skip = pytest.mark.skip(reason=f"needs the card database at {DB_PATH}")
+    for item in items:
+        if "slow" in item.keywords:
+            item.add_marker(skip)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def initialized_databases():
+    from app.db.inventory_db import init_inventory_db
+    from app.db.tcgplayer_db import init_tcgplayer_db
+
+    init_db()
+    init_inventory_db()
+    init_tcgplayer_db()
+
+
 @pytest.fixture(scope="session")
 def identifier():
-    if not (DB_PATH.exists() and DB_PATH.stat().st_size > 0):
+    if not _catalog_has_cards(DB_PATH):
         pytest.skip(f"Card database not found or empty at {DB_PATH}. Run build_card_db.py first.")
     init_db()
     from app.services.identification import CardIdentifier

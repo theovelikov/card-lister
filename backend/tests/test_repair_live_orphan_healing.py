@@ -70,7 +70,7 @@ async def test_still_live_orphan_is_not_relinked():
     assert result["healed_live_orphans"] == []
 
 
-async def test_dead_orphan_still_relinks():
+async def test_dead_orphan_still_relinks(inventory_db_path):
     """A genuinely ended listing keeps the old relink behaviour."""
     disc = _disc(reassignments=[{"old_item_id": "DEAD", "new_item_id": "OTHER", "available_rows": 2}])
     result, reassign, batch = await _run_flow(disc, {"DEAD": 0})

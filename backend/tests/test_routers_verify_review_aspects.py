@@ -22,8 +22,13 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-def test_rewrite_pushes_corrected_specifics(monkeypatch):
+def test_rewrite_pushes_corrected_specifics(monkeypatch, mem_db):
     captured: dict = {}
+    mem_db.execute(
+        "INSERT INTO cards (id, name, number, set_id, set_name) VALUES (?, ?, ?, ?, ?)",
+        ("sv8pt5-104", "Ciphermaniac's Codebreaking", "104", "sv8pt5", "Prismatic Evolutions"),
+    )
+    monkeypatch.setattr("app.db.database.get_connection", lambda: mem_db)
 
     push = {
         "item_id": "206000000106",

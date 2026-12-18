@@ -39,7 +39,10 @@ describe("Listings settings tab", () => {
 
   it("shows a saved location", () => {
     render(
-      <Harness initial={{ ...DEFAULT_SETTINGS, item_location: "Austin, TX", item_postal_code: "73301" }} onUpdate={vi.fn()} />
+      <Harness
+        initial={{ ...DEFAULT_SETTINGS, item_location: "Austin, TX", item_postal_code: "73301" }}
+        onUpdate={vi.fn()}
+      />
     );
     expect(screen.getByLabelText(/city, state/i)).toHaveValue("Austin, TX");
     expect(screen.getByLabelText(/zip \/ postal code/i)).toHaveValue("73301");

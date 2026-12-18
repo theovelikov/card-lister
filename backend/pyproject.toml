@@ -3,7 +3,7 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 timeout = 60
 markers = [
-    "slow: requires populated card database",
+    "slow: needs the populated card database (cards.db); skipped when it is absent",
     "integration: uses in-memory SQLite",
 ]
 

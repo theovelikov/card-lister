@@ -99,6 +99,7 @@ def _make_card_front(w=620, h=860, foil_regions=(), seed=7) -> Image.Image:
         _fill_region(card, box, _foil_fill, rng)
 
     canvas[my : my + ch, mx : mx + cw] = np.clip(card, 0, 255)
+    canvas += np.random.default_rng(seed + 1).normal(0.0, 1.0, canvas.shape)
     return Image.fromarray(np.clip(canvas, 0, 255).astype(np.uint8), "RGB")
 
 

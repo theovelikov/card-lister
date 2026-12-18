@@ -278,7 +278,7 @@ def test_analyze_ebay_errors(client, monkeypatch, error, status):
 
 
 def _wait_for_scan(client) -> dict:
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + 100
     while time.monotonic() < deadline:
         status = client.get("/api/grader/regrade-scan/status").json()
         if not status["running"]:

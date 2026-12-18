@@ -7,6 +7,8 @@ from functools import lru_cache
 
 logger = logging.getLogger(__name__)
 
+os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+
 try:
     import pytesseract
 except ImportError:

@@ -383,7 +383,7 @@ def test_arm_autofill_unknown_order(inventory_db_path):
 
 
 def _seed_synced_claim(order_id, *, ship_date="2026-08-01", tracking="9400D", total=9.99):
-    _seed_order(order_id, total=total, refund_total=total, creation_date="2026-08-01T00:00:00Z")
+    _seed_order(order_id, total=total, refund_total=total)
 
     async def fake_tracking(_order_id):
         return {"tracking_number": tracking, "carrier": "USPS", "shipped_date": ship_date}

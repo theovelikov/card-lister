@@ -1,4 +1,4 @@
-name: Build and Deploy
+name: CI
 
 on:
   push:
@@ -7,13 +7,14 @@ on:
     branches: [master]
 
 jobs:
-  check:
+  frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 20
           cache: npm
@@ -42,8 +43,21 @@ jobs:
       - name: Check Chrome extension
         run: npm run check
 
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install tesseract
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
+
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -52,13 +66,6 @@ jobs:
       - name: Install backend dependencies
         run: pip install -r backend/requirements-test.txt
 
-      - name: Install tesseract
-        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
-
       - name: Run backend tests
         working-directory: backend
-        run: python -m pytest tests/ -v --tb=short
-
-      - name: Build frontend
-        working-directory: frontend
-        run: npm run build
+        run: python -m pytest tests/ -n auto --timeout=120 -q --tb=short --durations=20

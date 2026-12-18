@@ -330,7 +330,10 @@ def test_search_japanese_garchomp_by_english_name(app_client, cards_db):
     """Searching by English name Garchomp with language=ja should find the card."""
     _insert_garchomp_sm10a(cards_db)
 
-    with patch("app.routers.cards.get_db", _mock_get_db(cards_db)):
+    with (
+        patch("app.routers.cards.get_db", _mock_get_db(cards_db)),
+        patch("app.services.languages._catalog_has_language", lambda game, language: True),
+    ):
         resp = app_client.get("/api/cards/search", params={"q": "Garchomp", "language": "ja"})
 
     assert resp.status_code == 200
@@ -344,7 +347,10 @@ def test_search_japanese_garchomp_by_set_name(app_client, cards_db):
     """Searching by English set name GG End with language=ja should find the card."""
     _insert_garchomp_sm10a(cards_db)
 
-    with patch("app.routers.cards.get_db", _mock_get_db(cards_db)):
+    with (
+        patch("app.routers.cards.get_db", _mock_get_db(cards_db)),
+        patch("app.services.languages._catalog_has_language", lambda game, language: True),
+    ):
         resp = app_client.get("/api/cards/search", params={"q": "GG End", "language": "ja"})
 
     assert resp.status_code == 200
