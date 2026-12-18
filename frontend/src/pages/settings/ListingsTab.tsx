@@ -5,6 +5,7 @@ import { useOutletContext } from "react-router-dom";
 import type { SettingsOutletContext } from "../SettingsPage";
 
 const TEMPLATE_TOKENS = [
+  { token: "{brand}", label: "Game", example: "Pokemon" },
   { token: "{name}", label: "Name", example: "Charizard" },
   { token: "{card_number}", label: "Card Number", example: "4/102" },
   { token: "{set_name}", label: "Set", example: "Base Set" },
@@ -49,6 +50,7 @@ export default function ListingsTab() {
   const titlePreview = useMemo(() => {
     let preview = s.title_template;
     const exampleData: Record<string, string> = {
+      "{brand}": "Pokemon",
       "{name}": "Charizard",
       "{card_number}": "4/102",
       "{set_name}": "Base Set",
@@ -98,7 +100,7 @@ export default function ListingsTab() {
           value={s.title_template}
           onChange={(e) => update({ title_template: e.target.value })}
           className="input-field mt-1"
-          placeholder="Pokemon {name} {card_number} {set_name} {rarity} {finish} English"
+          placeholder="{brand} {name} {card_number} {set_name} {rarity} {finish} English"
         />
         <div className="mt-2 flex flex-wrap gap-1.5">
           {TEMPLATE_TOKENS.map((t) => (

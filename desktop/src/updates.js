@@ -1,31 +1,17 @@
 const { app, dialog, net, shell } = require("electron");
 const { readConfig, writeConfig } = require("./config");
+const { RELEASES_API, isNewer, latestAppRelease } = require("./releases");
 
-const LATEST_RELEASE_API = "https://api.github.com/repos/theovelikov/card-lister/releases/latest";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function parseVersion(text) {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(text || "").trim());
-  return match ? match.slice(1, 4).map(Number) : null;
-}
-
-function isNewer(candidate, current) {
-  const a = parseVersion(candidate);
-  const b = parseVersion(current);
-  if (!a || !b) return false;
-  for (let i = 0; i < 3; i += 1) {
-    if (a[i] !== b[i]) return a[i] > b[i];
-  }
-  return false;
-}
-
 async function fetchLatestRelease() {
-  const res = await net.fetch(LATEST_RELEASE_API, {
+  const res = await net.fetch(RELEASES_API, {
     headers: { Accept: "application/vnd.github+json", "User-Agent": "CardLister-Desktop" },
   });
   if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-  const body = await res.json();
-  return { tag: body.tag_name, url: body.html_url };
+  const latest = latestAppRelease(await res.json());
+  if (!latest) throw new Error("GitHub listed no Card Lister releases");
+  return latest;
 }
 
 function messageBox(window, options) {

@@ -15,9 +15,10 @@ from __future__ import annotations
 import csv
 import io
 import logging
+from dataclasses import dataclass, field
 
 from app.config import sku_catalog_path
-from app.models.card import EbayExportSettings, EbayListingItem
+from app.models.card import Card, EbayExportSettings, EbayListingItem
 from app.services.price_enrichment import compute_listing_price
 from app.services.tcgcsv_api import _set_uses_mirror_foil_as_pokeball, _variant_prefix_for
 
@@ -220,6 +221,27 @@ def invalidate_sku_cache() -> None:
 # ---------------------------------------------------------------------------
 
 
+_TCGPLAYER_SET_ALIASES: dict[str, str] = {
+    "basep": "WoTC Promo",
+    "np": "Nintendo Promos",
+    "dpp": "Diamond and Pearl Promos",
+    "hsp": "HGSS Promos",
+    "bwp": "Black and White Promos",
+    "xyp": "XY Promos",
+    "smp": "SM Promos",
+    "swshp": "SWSH: Sword & Shield Promo Cards",
+    "svp": "SV: Scarlet & Violet Promo Cards",
+}
+
+
+def _set_names_for(card: Card) -> set[str]:
+    names = {card.set_name, card.display_set_name}
+    alias = _TCGPLAYER_SET_ALIASES.get(card.set_id)
+    if alias:
+        names.add(alias)
+    return names
+
+
 def _set_name_matches(our_name: str, tcg_name: str) -> bool:
     """Check if our set name matches a TCGPlayer set name.
 
@@ -255,8 +277,7 @@ def _find_sku(
     norm_number = _normalize_number(card.number)
     card_total = card.set_printed_total
 
-    # Collect all set name variants from our card
-    set_names_to_try = {card.set_name, card.display_set_name}
+    set_names_to_try = _set_names_for(card)
 
     # 1. Try exact set name match (fast)
     for set_name in set_names_to_try:
@@ -308,112 +329,85 @@ def _find_sku(
 # ---------------------------------------------------------------------------
 
 
-def export_csv(
+@dataclass
+class SkippedCard:
+    index: int
+    name: str
+    number: str
+    set_name: str
+    reason: str
+
+
+@dataclass
+class TcgplayerExport:
+    csv: str
+    exported: list[EbayListingItem] = field(default_factory=list)
+    skipped: list[SkippedCard] = field(default_factory=list)
+
+
+_NOT_POKEMON = "TCGplayer export covers Pokemon cards only"
+_NO_MATCH = "no TCGplayer product matches this set, number and finish"
+
+
+def build_export(
     items: list[EbayListingItem],
     settings: EbayExportSettings,
     language: str = "en",
-) -> str:
-    """Generate a CSV for TCGPlayer Seller Portal import.
-
-    Matches items against the bundled TCGPlayer SKU catalog to get correct
-    SKU IDs and TCGPlayer-native product details.  Only matched rows are
-    included.  Duplicate items (same SKU) are combined by summing quantities.
-
-    For Japanese cards (language="ja"), uses the Japanese SKU catalog and
-    the "Pokemon Japanese" product line.
-
-    ``language`` is the batch default; a card carrying a per-card override (set
-    in Review) is routed by its own language instead. Only English and Japanese
-    have SKU catalogs, so every other language falls back to the English one —
-    a German card has no TCGplayer listing of its own to match against.
-    """
-    output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=CSV_HEADERS)
-    writer.writeheader()
-
-    # Accumulate rows, deduplicating by TCGplayer Id (SKU) or composite key
+) -> TcgplayerExport:
     seen: dict[str, dict[str, str]] = {}
-    unmatched: dict[str, dict[str, str]] = {}
+    result = TcgplayerExport(csv="")
 
-    for item in items:
+    for index, item in enumerate(items):
         card = item.card
-        condition = _map_condition(item.condition, item.finish)
+        if card.game != "pokemon":
+            result.skipped.append(SkippedCard(index, card.name, card.number, card.set_name, _NOT_POKEMON))
+            continue
 
-        # Route by the card's own language when it carries an override, so one
-        # stray Japanese card in an English batch still matches the JA catalog.
         item_lang = item.language or language
-        is_japanese = item_lang == "ja"
-        product_line = "Pokemon Japanese" if is_japanese else "Pokemon"
-        sku_db = _get_sku_db("ja" if is_japanese else "en")
+        sku_db = _get_sku_db("ja" if item_lang == "ja" else "en")
+        matched_row = _find_sku(item, sku_db)
+        if not matched_row:
+            logger.warning(
+                "No TCGPlayer SKU match for %s #%s (%s) [set: %s]",
+                card.name,
+                card.number,
+                _map_condition(item.condition, item.finish),
+                card.set_name,
+            )
+            result.skipped.append(SkippedCard(index, card.name, card.number, card.set_name, _NO_MATCH))
+            continue
 
         price = item.price
         if price is None:
             price = compute_listing_price(card, settings, item.condition, item.finish)
 
-        matched_row = _find_sku(item, sku_db)
+        row = {h: matched_row.get(h, "") for h in CSV_HEADERS}
+        row["Add to Quantity"] = str(item.quantity)
+        if price:
+            row["TCG Marketplace Price"] = f"{price:.2f}"
 
-        if matched_row:
-            # Use TCGPlayer's own data for identity fields
-            row = {h: matched_row.get(h, "") for h in CSV_HEADERS}
-            row["Add to Quantity"] = str(item.quantity)
-            if price:
-                row["TCG Marketplace Price"] = f"{price:.2f}"
-
-            sku_id = row["TCGplayer Id"]
-            if sku_id in seen:
-                seen[sku_id]["Add to Quantity"] = str(
-                    int(seen[sku_id]["Add to Quantity"]) + int(row["Add to Quantity"])
-                )
-            else:
-                seen[sku_id] = row
+        sku_id = row["TCGplayer Id"]
+        if sku_id in seen:
+            seen[sku_id]["Add to Quantity"] = str(int(seen[sku_id]["Add to Quantity"]) + item.quantity)
         else:
-            # Fallback: emit with our own product details, no TCGplayer Id.
-            # For Japanese cards, use English names for TCGPlayer compatibility.
-            fallback_name = card.display_name if is_japanese else card.name
-            fallback_set = card.display_set_name if is_japanese else card.set_name
-            row = {
-                "TCGplayer Id": "",
-                "Product Line": product_line,
-                "Set Name": fallback_set,
-                "Product Name": fallback_name,
-                "Title": "",
-                "Number": card.number,
-                "Rarity": card.rarity or "",
-                "Condition": condition,
-                "TCG Market Price": (f"{card.tcgplayer_price_market:.2f}" if card.tcgplayer_price_market else ""),
-                "TCG Direct Low": "",
-                "TCG Low Price With Shipping": "",
-                "TCG Low Price": (f"{card.tcgplayer_price_low:.2f}" if card.tcgplayer_price_low else ""),
-                "Total Quantity": "0",
-                "Add to Quantity": str(item.quantity),
-                "TCG Marketplace Price": f"{price:.2f}" if price else "",
-                "Photo URL": "",
-            }
-            unmatched_key = f"{row['Set Name']}|{row['Number']}|{row['Condition']}"
-            if unmatched_key in unmatched:
-                unmatched[unmatched_key]["Add to Quantity"] = str(
-                    int(unmatched[unmatched_key]["Add to Quantity"]) + int(row["Add to Quantity"])
-                )
-            else:
-                unmatched[unmatched_key] = row
-            logger.warning(
-                "No TCGPlayer SKU match for %s #%s (%s) [set: %s]",
-                card.name,
-                card.number,
-                condition,
-                card.set_name,
-            )
+            seen[sku_id] = row
+        result.exported.append(item)
 
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=CSV_HEADERS)
+    writer.writeheader()
     for row in seen.values():
         writer.writerow(row)
+    result.csv = output.getvalue()
+    return result
 
-    if unmatched:
-        logger.info(
-            "Excluded %d unmatched items from TCGPlayer CSV (no SKU ID)",
-            len(unmatched),
-        )
 
-    return output.getvalue()
+def export_csv(
+    items: list[EbayListingItem],
+    settings: EbayExportSettings,
+    language: str = "en",
+) -> str:
+    return build_export(items, settings, language).csv
 
 
 # ---------------------------------------------------------------------------

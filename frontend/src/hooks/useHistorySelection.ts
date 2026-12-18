@@ -1,6 +1,7 @@
 import { createListingFromResult } from "@/hooks/useAppState";
 import { exportTcgplayerCsv } from "@/lib/api";
 import { deleteSession, getSession, saveSession, updateListedPlatforms } from "@/lib/sessionStorage";
+import { describeSkippedCards } from "@/lib/tcgplayerSkipped";
 import { buildCombinedSession } from "@/pages/historyUtils";
 import type { EbayListingItem, Session, SessionSummary } from "@/types";
 import { formatLocation } from "@/types";
@@ -118,7 +119,15 @@ export function useHistorySelection({ sessions, currentPage, fetchPage }: UseHis
       const sessionIds = fullSessions.map((s) => s.id);
 
       const downloadName = `tcgplayer_bulk_export_${new Date().toISOString().slice(0, 10)}.csv`;
-      const blob = await exportTcgplayerCsv(allListings, settings, language, true, undefined, sessionIds, downloadName);
+      const { blob, skipped, skippedIndexes, skippedTotal } = await exportTcgplayerCsv(
+        allListings,
+        settings,
+        language,
+        true,
+        undefined,
+        sessionIds,
+        downloadName
+      );
 
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -129,9 +138,14 @@ export function useHistorySelection({ sessions, currentPage, fetchPage }: UseHis
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
+      const skippedSet = new Set(skippedIndexes);
+      const exportedSessionIds = new Set(
+        allListings.filter((_, i) => !skippedSet.has(i)).map((l) => l.source_session_id)
+      );
       for (const session of fullSessions) {
-        await updateListedPlatforms(session.id, ["tcgplayer"]);
+        if (exportedSessionIds.has(session.id)) await updateListedPlatforms(session.id, ["tcgplayer"]);
       }
+      if (skippedTotal > 0) setBulkExportError(describeSkippedCards(skipped, skippedTotal));
 
       fetchPage(currentPage);
       clearSelection();

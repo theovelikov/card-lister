@@ -28,7 +28,7 @@ _HP_REVERSE_RE = re.compile(r"HP\s*(\d+)", re.IGNORECASE)
 _NUM_ONLY_RE = re.compile(r"(\d+)")
 _SET_NUMBER_RE = re.compile(r"([A-Za-z]*\d+)\s*/\s*([A-Za-z]*\d+)")
 
-from app.services.tesseract import TESSERACT_AVAILABLE, pytesseract
+from app.services.tesseract import pytesseract, tesseract_available
 
 # Hard per-call ceiling for each Tesseract subprocess; healthy region reads
 # finish well under 1s, so this only fires on pathological inputs that would
@@ -125,7 +125,7 @@ def _extract_text_from_region(region: Image.Image, single_line_region: Image.Ima
     ("Evolves from Galarian Farfetch'd") leaks into the card name and cannot be
     stripped afterwards. The multi-line passes still see the full region.
     """
-    if not TESSERACT_AVAILABLE:
+    if not tesseract_available():
         return ""
 
     line_region = single_line_region if single_line_region is not None else region
@@ -334,7 +334,7 @@ def _extract_set_number_from_region(region: Image.Image, top_trim: float | None 
     collector line sits high in the crop it beheads the digits instead, so the caller
     can retry without it.
     """
-    if not TESSERACT_AVAILABLE:
+    if not tesseract_available():
         return ""
 
     from collections import Counter
@@ -493,7 +493,7 @@ def _extract_set_number_from_right_region(region: Image.Image) -> str:
 
 def _extract_name_aggressive(name_region: Image.Image, card_image: Image.Image = None) -> str | None:
     """Multi-threshold name OCR for phone photos where standard OCR fails."""
-    if not TESSERACT_AVAILABLE:
+    if not tesseract_available():
         return None
 
     import re as _re
@@ -596,7 +596,7 @@ def _crop_name_line(name_region: Image.Image) -> Image.Image:
     rather than a fixed fraction: on the usual one-line crop nothing is removed,
     so titles that sit low or run tall keep every pixel they have today.
     """
-    if not TESSERACT_AVAILABLE:
+    if not tesseract_available():
         return name_region
     try:
         data = pytesseract.image_to_data(

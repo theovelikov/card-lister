@@ -10,9 +10,16 @@ import {
 } from "@/lib/api";
 import { cardkingdomExportItems, downloadCardkingdomCsv } from "@/lib/cardkingdomExport";
 import { blobToDataURL, getCardFullPreview } from "@/lib/sessionStorage";
+import { describeSkippedCards, type TcgplayerSkippedCard } from "@/lib/tcgplayerSkipped";
 import type { CardEntry, CsvExportPlatform, EbayExportSettings, EbayListingItem, ExportPlatform } from "@/types";
 import { displayName } from "@/types";
 import { useCallback, useEffect, useState } from "react";
+
+export function missingPhotosNotice(count: number): string | null {
+  if (count <= 0) return null;
+  const cards = count === 1 ? "1 card has" : `${count} cards have`;
+  return `${cards} no photo in this CSV. Add photos to ${count === 1 ? "it" : "them"} in eBay before listing.`;
+}
 
 export function useExportPublish({
   effectiveListings,
@@ -40,6 +47,7 @@ export function useExportPublish({
   const [isExporting, setIsExporting] = useState(false);
   const [exportingPlatform, setExportingPlatform] = useState<CsvExportPlatform | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [cardkingdomPreflight, setCardkingdomPreflight] = useState<CardkingdomValidation | null>(null);
   const [cardkingdomQueued, setCardkingdomQueued] = useState<{
     cards: number;
@@ -85,6 +93,7 @@ export function useExportPublish({
     setIsExporting(true);
     setExportingPlatform(platform);
     setExportError(null);
+    setExportNotice(null);
     try {
       let listings = effectiveListings;
       if (platform === "cardkingdom") {
@@ -105,10 +114,24 @@ export function useExportPublish({
       }
       const base = platform === "tcgplayer" ? "tcgplayer_pokemon_inventory" : "ebay_pokemon_listings";
       const downloadName = `${base}_${new Date().toISOString().slice(0, 10)}.csv`;
-      const blob =
-        platform === "tcgplayer"
-          ? await exportTcgplayerCsv(listings, settings, language, true, sessionId, undefined, downloadName)
-          : await exportCsv(listings, settings);
+      let blob: Blob;
+      let skipped: TcgplayerSkippedCard[] = [];
+      let skippedTotal = 0;
+      if (platform === "tcgplayer") {
+        ({ blob, skipped, skippedTotal } = await exportTcgplayerCsv(
+          listings,
+          settings,
+          language,
+          true,
+          sessionId,
+          undefined,
+          downloadName
+        ));
+      } else {
+        const exported = await exportCsv(listings, settings);
+        blob = exported.blob;
+        setExportNotice(missingPhotosNotice(exported.cardsWithoutPhotos));
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -117,6 +140,7 @@ export function useExportPublish({
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      if (skippedTotal > 0) setExportError(describeSkippedCards(skipped, skippedTotal));
       onExported?.(platform);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : "Export failed");
@@ -342,6 +366,8 @@ export function useExportPublish({
     exportingPlatform,
     exportError,
     setExportError,
+    exportNotice,
+    setExportNotice,
     ebayConnected,
     isPublishing,
     publishingCardIds,

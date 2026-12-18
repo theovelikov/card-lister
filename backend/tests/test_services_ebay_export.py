@@ -13,11 +13,13 @@ from app.services.ebay_export import (
     _finish_from_rarity,
     _language_tag,
     build_aspects,
+    build_csv_row,
+    cards_without_photos,
     generate_description,
     generate_title,
 )
 from app.services.title_parsing import extract_finish, extract_language, normalize_language
-from tests.conftest import _make_card
+from tests.conftest import _make_card, _make_listing_item, _make_settings
 
 # ---------------------------------------------------------------------------
 # _language_tag
@@ -310,3 +312,48 @@ class TestGenerateDescriptionLanguage:
     def test_falls_back_to_card_language(self):
         html_out = generate_description(_make_card(language="ja"), "Normal")
         assert "Japanese" in html_out
+
+
+class TestCsvPictures:
+    def test_catalog_image_fills_picurl_when_the_card_has_no_public_photo(self):
+        item = _make_listing_item(image_urls=["local:scans/front.png"])
+        row = build_csv_row(item, _make_settings())
+        assert row["PicURL"] == "https://images.pokemontcg.io/base1/25_hires.png"
+        assert cards_without_photos([item]) == 0
+
+    def test_public_photos_win_over_catalog_art(self):
+        item = _make_listing_item(image_urls=["https://i.ebayimg.com/a.jpg", "https://i.ebayimg.com/b.jpg"])
+        row = build_csv_row(item, _make_settings())
+        assert row["PicURL"] == "https://i.ebayimg.com/a.jpg|https://i.ebayimg.com/b.jpg"
+
+    def test_card_without_any_public_image_is_counted(self):
+        item = _make_listing_item(card=_make_card(image_url_large=None, image_url_small="/api/images/x.png"))
+        row = build_csv_row(item, _make_settings())
+        assert row["PicURL"] == ""
+        assert cards_without_photos([item, _make_listing_item()]) == 1
+
+    def test_csv_download_reports_cards_without_photos(self, app_client):
+        items = [
+            _make_listing_item().model_dump(mode="json"),
+            _make_listing_item(card=_make_card(image_url_large=None, image_url_small=None)).model_dump(mode="json"),
+        ]
+        resp = app_client.post("/api/export/csv", json={"items": items, "settings": _make_settings().model_dump()})
+        assert resp.status_code == 200
+        assert resp.headers["X-Cards-Without-Photos"] == "1"
+        assert "25_hires.png" in resp.text
+
+
+class TestBrandLedTitle:
+    def test_long_title_keeps_leading_brand_and_sheds_condition(self):
+        card = _make_card(
+            name="Mega Charizard X ex",
+            number="125",
+            set_name="Phantasmal Flames",
+            rarity="Special Illustration Rare",
+        )
+        template = "{brand} {name} {card_number} {set_name} {rarity} {finish} {condition} TCG"
+        title = generate_title(card, "", template, condition="Near Mint", language="en")
+        print(title)
+        assert len(title) <= 80
+        assert title.startswith("Pokemon Mega Charizard X ex")
+        assert "Near Mint" not in title

@@ -34,6 +34,10 @@ def connect(
     return conn
 
 
+def connect_readonly(db_path: Path) -> sqlite3.Connection:
+    return sqlite3.connect(f"{Path(db_path).absolute().as_uri()}?mode=ro", uri=True)
+
+
 @contextmanager
 def transaction(connect_fn: Callable[[], sqlite3.Connection]) -> Iterator[sqlite3.Connection]:
     """Yield a connection, committing on success and rolling back on error."""
@@ -46,3 +50,14 @@ def transaction(connect_fn: Callable[[], sqlite3.Connection]) -> Iterator[sqlite
         raise
     finally:
         conn.close()
+
+
+def term_filters(query: str, columns: list[str]) -> tuple[list[str], list[str]]:
+    terms = [t for t in query.split() if t][:6]
+    clause = "(" + " OR ".join(f"{c} LIKE ? COLLATE NOCASE" for c in columns) + ")"
+    params = [f"%{term}%" for term in terms for _ in columns]
+    return [clause] * len(terms), params
+
+
+def distinct_locations(raw: str | None) -> list[str]:
+    return list(dict.fromkeys(loc for loc in (raw or "").split("|") if loc))

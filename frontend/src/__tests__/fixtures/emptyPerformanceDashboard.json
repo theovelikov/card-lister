@@ -1,0 +1,950 @@
+{
+  "computed_at": 1797614428,
+  "windows": {
+    "30": {
+      "kpis": {
+        "total_sales": 0,
+        "revenue": 0,
+        "avg_sell_through": 0.0,
+        "avg_days_to_sell": null,
+        "portfolio_ctr": 0.0,
+        "portfolio_conversion": 0.0,
+        "days": 30
+      },
+      "funnel": {
+        "impressions": 0,
+        "views": 0,
+        "sales": 0,
+        "ctr": 0.0,
+        "conversion": 0.0,
+        "has_data": false,
+        "days": 30
+      },
+      "sell_through": {
+        "sold": 0,
+        "active": 0,
+        "sell_through_rate": 0.0,
+        "basis": "monthly",
+        "days": 30
+      },
+      "timeseries": [],
+      "segments": {
+        "set": [],
+        "condition": [],
+        "price_band": []
+      },
+      "fees": {
+        "has_data": false,
+        "orders_total": 0,
+        "orders_covered": 0,
+        "gross_revenue": 0.0,
+        "total_fees": 0.0,
+        "shipping_cost": 0.0,
+        "refunds": 0.0,
+        "net_proceeds": 0.0,
+        "net_margin": null,
+        "breakdown": []
+      },
+      "slow_day": {
+        "days": 30,
+        "timezone": "America/New_York",
+        "by_dow": [
+          {
+            "dow": 0,
+            "name": "Monday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 1,
+            "name": "Tuesday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 2,
+            "name": "Wednesday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 3,
+            "name": "Thursday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 4,
+            "name": "Friday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 5,
+            "name": "Saturday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 6,
+            "name": "Sunday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          }
+        ],
+        "weekday_avg": 0.0,
+        "weekend_avg": 0.0,
+        "slow_days": [],
+        "weekly": [],
+        "has_data": false
+      },
+      "ads": {
+        "has_data": false,
+        "days": 30
+      }
+    },
+    "90": {
+      "kpis": {
+        "total_sales": 0,
+        "revenue": 0,
+        "avg_sell_through": 0.0,
+        "avg_days_to_sell": null,
+        "portfolio_ctr": 0.0,
+        "portfolio_conversion": 0.0,
+        "days": 90
+      },
+      "funnel": {
+        "impressions": 0,
+        "views": 0,
+        "sales": 0,
+        "ctr": 0.0,
+        "conversion": 0.0,
+        "has_data": false,
+        "days": 90
+      },
+      "sell_through": {
+        "sold": 0,
+        "active": 0,
+        "sell_through_rate": 0.0,
+        "basis": "monthly",
+        "days": 90
+      },
+      "timeseries": [],
+      "segments": {
+        "set": [],
+        "condition": [],
+        "price_band": []
+      },
+      "fees": {
+        "has_data": false,
+        "orders_total": 0,
+        "orders_covered": 0,
+        "gross_revenue": 0.0,
+        "total_fees": 0.0,
+        "shipping_cost": 0.0,
+        "refunds": 0.0,
+        "net_proceeds": 0.0,
+        "net_margin": null,
+        "breakdown": []
+      },
+      "slow_day": {
+        "days": 90,
+        "timezone": "America/New_York",
+        "by_dow": [
+          {
+            "dow": 0,
+            "name": "Monday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 1,
+            "name": "Tuesday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 2,
+            "name": "Wednesday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 3,
+            "name": "Thursday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 4,
+            "name": "Friday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 5,
+            "name": "Saturday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 6,
+            "name": "Sunday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          }
+        ],
+        "weekday_avg": 0.0,
+        "weekend_avg": 0.0,
+        "slow_days": [],
+        "weekly": [],
+        "has_data": false
+      },
+      "ads": {
+        "has_data": false,
+        "days": 90
+      }
+    },
+    "365": {
+      "kpis": {
+        "total_sales": 0,
+        "revenue": 0,
+        "avg_sell_through": 0.0,
+        "avg_days_to_sell": null,
+        "portfolio_ctr": 0.0,
+        "portfolio_conversion": 0.0,
+        "days": 365
+      },
+      "funnel": {
+        "impressions": 0,
+        "views": 0,
+        "sales": 0,
+        "ctr": 0.0,
+        "conversion": 0.0,
+        "has_data": false,
+        "days": 365
+      },
+      "sell_through": {
+        "sold": 0,
+        "active": 0,
+        "sell_through_rate": 0.0,
+        "basis": "monthly",
+        "days": 365
+      },
+      "timeseries": [],
+      "segments": {
+        "set": [],
+        "condition": [],
+        "price_band": []
+      },
+      "fees": {
+        "has_data": false,
+        "orders_total": 0,
+        "orders_covered": 0,
+        "gross_revenue": 0.0,
+        "total_fees": 0.0,
+        "shipping_cost": 0.0,
+        "refunds": 0.0,
+        "net_proceeds": 0.0,
+        "net_margin": null,
+        "breakdown": []
+      },
+      "slow_day": {
+        "days": 365,
+        "timezone": "America/New_York",
+        "by_dow": [
+          {
+            "dow": 0,
+            "name": "Monday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 1,
+            "name": "Tuesday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 2,
+            "name": "Wednesday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 3,
+            "name": "Thursday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 4,
+            "name": "Friday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 5,
+            "name": "Saturday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          },
+          {
+            "dow": 6,
+            "name": "Sunday",
+            "revenue": 0.0,
+            "units": 0,
+            "rev_per_day": 0.0,
+            "index": 0.0
+          }
+        ],
+        "weekday_avg": 0.0,
+        "weekend_avg": 0.0,
+        "slow_days": [],
+        "weekly": [],
+        "has_data": false
+      },
+      "ads": {
+        "has_data": false,
+        "days": 365
+      }
+    }
+  },
+  "account_timeseries": {
+    "organic": [],
+    "promoted": [],
+    "dropped_outliers": 0
+  },
+  "metrics_through": null,
+  "ads_through": null,
+  "metrics_stale_days": null,
+  "ads_stale_days": null,
+  "ad_health": {
+    "has_data": false,
+    "last_sync_at": null,
+    "last_sync_status": "never",
+    "last_error": null,
+    "ads_through": null,
+    "stale_days": null,
+    "campaigns": [],
+    "rate_history": []
+  },
+  "events": [],
+  "alerts": [],
+  "finances_gap": {
+    "orders_missing": 0,
+    "oldest_missing": null,
+    "newest_missing": null,
+    "window_days": 60
+  },
+  "days_to_sell": {
+    "distribution": [
+      {
+        "label": "0\u20137d",
+        "count": 0
+      },
+      {
+        "label": "8\u201314d",
+        "count": 0
+      },
+      {
+        "label": "15\u201330d",
+        "count": 0
+      },
+      {
+        "label": "31\u201360d",
+        "count": 0
+      },
+      {
+        "label": "61\u201390d",
+        "count": 0
+      },
+      {
+        "label": "90d+",
+        "count": 0
+      }
+    ],
+    "median": null,
+    "mean": null,
+    "sample": 0
+  },
+  "best_time": {
+    "by_weekday": [
+      {
+        "dow": 0,
+        "sales": 0
+      },
+      {
+        "dow": 1,
+        "sales": 0
+      },
+      {
+        "dow": 2,
+        "sales": 0
+      },
+      {
+        "dow": 3,
+        "sales": 0
+      },
+      {
+        "dow": 4,
+        "sales": 0
+      },
+      {
+        "dow": 5,
+        "sales": 0
+      },
+      {
+        "dow": 6,
+        "sales": 0
+      }
+    ],
+    "by_hour": [
+      {
+        "hour": 0,
+        "sales": 0
+      },
+      {
+        "hour": 1,
+        "sales": 0
+      },
+      {
+        "hour": 2,
+        "sales": 0
+      },
+      {
+        "hour": 3,
+        "sales": 0
+      },
+      {
+        "hour": 4,
+        "sales": 0
+      },
+      {
+        "hour": 5,
+        "sales": 0
+      },
+      {
+        "hour": 6,
+        "sales": 0
+      },
+      {
+        "hour": 7,
+        "sales": 0
+      },
+      {
+        "hour": 8,
+        "sales": 0
+      },
+      {
+        "hour": 9,
+        "sales": 0
+      },
+      {
+        "hour": 10,
+        "sales": 0
+      },
+      {
+        "hour": 11,
+        "sales": 0
+      },
+      {
+        "hour": 12,
+        "sales": 0
+      },
+      {
+        "hour": 13,
+        "sales": 0
+      },
+      {
+        "hour": 14,
+        "sales": 0
+      },
+      {
+        "hour": 15,
+        "sales": 0
+      },
+      {
+        "hour": 16,
+        "sales": 0
+      },
+      {
+        "hour": 17,
+        "sales": 0
+      },
+      {
+        "hour": 18,
+        "sales": 0
+      },
+      {
+        "hour": 19,
+        "sales": 0
+      },
+      {
+        "hour": 20,
+        "sales": 0
+      },
+      {
+        "hour": 21,
+        "sales": 0
+      },
+      {
+        "hour": 22,
+        "sales": 0
+      },
+      {
+        "hour": 23,
+        "sales": 0
+      }
+    ],
+    "grid": []
+  },
+  "score_dist": {
+    "excellent": 0,
+    "good": 0,
+    "fair": 0,
+    "poor": 0
+  },
+  "diagnosis_breakdown": {},
+  "diagnoses": [],
+  "slow_day": {
+    "days": 90,
+    "timezone": "America/New_York",
+    "by_dow": [
+      {
+        "dow": 0,
+        "name": "Monday",
+        "revenue": 0.0,
+        "units": 0,
+        "rev_per_day": 0.0,
+        "index": 0.0
+      },
+      {
+        "dow": 1,
+        "name": "Tuesday",
+        "revenue": 0.0,
+        "units": 0,
+        "rev_per_day": 0.0,
+        "index": 0.0
+      },
+      {
+        "dow": 2,
+        "name": "Wednesday",
+        "revenue": 0.0,
+        "units": 0,
+        "rev_per_day": 0.0,
+        "index": 0.0
+      },
+      {
+        "dow": 3,
+        "name": "Thursday",
+        "revenue": 0.0,
+        "units": 0,
+        "rev_per_day": 0.0,
+        "index": 0.0
+      },
+      {
+        "dow": 4,
+        "name": "Friday",
+        "revenue": 0.0,
+        "units": 0,
+        "rev_per_day": 0.0,
+        "index": 0.0
+      },
+      {
+        "dow": 5,
+        "name": "Saturday",
+        "revenue": 0.0,
+        "units": 0,
+        "rev_per_day": 0.0,
+        "index": 0.0
+      },
+      {
+        "dow": 6,
+        "name": "Sunday",
+        "revenue": 0.0,
+        "units": 0,
+        "rev_per_day": 0.0,
+        "index": 0.0
+      }
+    ],
+    "weekday_avg": 0.0,
+    "weekend_avg": 0.0,
+    "slow_days": [],
+    "weekly": [],
+    "has_data": false
+  },
+  "wow": {
+    "current": {
+      "revenue": 0.0,
+      "units": 0,
+      "ctr": null
+    },
+    "previous": {
+      "revenue": 0.0,
+      "units": 0,
+      "ctr": null
+    },
+    "delta_pct": {
+      "revenue": null,
+      "units": null,
+      "impressions": null,
+      "views": null,
+      "ctr": null
+    },
+    "has_data": false
+  },
+  "sales_cadence": {
+    "timezone": "America/New_York",
+    "today": "2026-12-18",
+    "daily": [
+      {
+        "date": "2026-12-05",
+        "dow": 5,
+        "name": "Sat",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-06",
+        "dow": 6,
+        "name": "Sun",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-07",
+        "dow": 0,
+        "name": "Mon",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-08",
+        "dow": 1,
+        "name": "Tue",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-09",
+        "dow": 2,
+        "name": "Wed",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-10",
+        "dow": 3,
+        "name": "Thu",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-11",
+        "dow": 4,
+        "name": "Fri",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-12",
+        "dow": 5,
+        "name": "Sat",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-13",
+        "dow": 6,
+        "name": "Sun",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-14",
+        "dow": 0,
+        "name": "Mon",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-15",
+        "dow": 1,
+        "name": "Tue",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-16",
+        "dow": 2,
+        "name": "Wed",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-17",
+        "dow": 3,
+        "name": "Thu",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false
+      },
+      {
+        "date": "2026-12-18",
+        "dow": 4,
+        "name": "Fri",
+        "orders": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": true
+      }
+    ],
+    "weekly": [
+      {
+        "week": "2026-W44",
+        "week_start": "2026-10-26",
+        "orders": 0,
+        "units": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false,
+        "days": 7
+      },
+      {
+        "week": "2026-W45",
+        "week_start": "2026-11-02",
+        "orders": 0,
+        "units": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false,
+        "days": 7
+      },
+      {
+        "week": "2026-W46",
+        "week_start": "2026-11-09",
+        "orders": 0,
+        "units": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false,
+        "days": 7
+      },
+      {
+        "week": "2026-W47",
+        "week_start": "2026-11-16",
+        "orders": 0,
+        "units": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false,
+        "days": 7
+      },
+      {
+        "week": "2026-W48",
+        "week_start": "2026-11-23",
+        "orders": 0,
+        "units": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false,
+        "days": 7
+      },
+      {
+        "week": "2026-W49",
+        "week_start": "2026-11-30",
+        "orders": 0,
+        "units": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false,
+        "days": 7
+      },
+      {
+        "week": "2026-W50",
+        "week_start": "2026-12-07",
+        "orders": 0,
+        "units": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": false,
+        "days": 7
+      },
+      {
+        "week": "2026-W51",
+        "week_start": "2026-12-14",
+        "orders": 0,
+        "units": 0,
+        "revenue": 0.0,
+        "prev_orders": 0,
+        "delta_pct": null,
+        "partial": true,
+        "days": 5
+      }
+    ],
+    "has_data": false
+  },
+  "relist_check": {
+    "reindexed": 0,
+    "sold": 0,
+    "sold_pct": 0.0,
+    "has_data": false
+  },
+  "aging": {
+    "buckets": [
+      {
+        "label": "0\u201330d",
+        "count": 0,
+        "value": 0.0
+      },
+      {
+        "label": "31\u201360d",
+        "count": 0,
+        "value": 0.0
+      },
+      {
+        "label": "61\u201390d",
+        "count": 0,
+        "value": 0.0
+      },
+      {
+        "label": "90d+",
+        "count": 0,
+        "value": 0.0
+      }
+    ],
+    "dead_stock": [],
+    "dead_stock_count": 0,
+    "dead_stock_value": 0,
+    "unknown_age_count": 0,
+    "has_data": false
+  },
+  "pricing_rollup": {
+    "available": false
+  },
+  "sold_vs_market": {
+    "days": 365,
+    "segments": [],
+    "overall_median_premium_pct": 0.0,
+    "overall_estimated": true,
+    "median_vs_target_pct": null,
+    "covered": 0,
+    "exact_covered": 0,
+    "floor_excluded": 0,
+    "proxy_share": 0.0,
+    "has_data": false
+  },
+  "action_effectiveness": {
+    "actions": [],
+    "coverage_start": null,
+    "baseline_daily_rate": 0.0,
+    "has_data": false
+  },
+  "ads": {
+    "has_data": false,
+    "days": 30
+  },
+  "ad_listings": {
+    "has_data": false,
+    "listings": [],
+    "as_of": null
+  },
+  "slow_day_recs": [
+    {
+      "id": "markdown",
+      "title": "Schedule a midweek markdown sale",
+      "detail": "Schedule a 10\u201315% off sale targeted at your slow days (requires an eBay Store).",
+      "action": "markdown",
+      "enabled": false,
+      "count": 0,
+      "items": []
+    }
+  ]
+}

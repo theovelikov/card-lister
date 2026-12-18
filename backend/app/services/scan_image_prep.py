@@ -24,12 +24,10 @@ def is_scan_image_name(name: str) -> bool:
 PREVIEW_JPEG_QUALITY = 92
 
 
-def convert_heic_to_jpeg(src: Path) -> Path:
-    """Convert a HEIC/HEIF file to JPEG in-place (same directory, .jpg extension).
-    Returns the new path, or the original path if not HEIC."""
+def convert_heic_to_jpeg(src: Path, out_dir: Path | None = None) -> Path:
     if src.suffix.lower() not in HEIC_EXTENSIONS:
         return src
-    dest = src.with_suffix(".jpg")
+    dest = (out_dir or src.parent) / f"{src.stem}.jpg"
     Image.open(src).convert("RGB").save(str(dest), "JPEG", quality=92)
     return dest
 

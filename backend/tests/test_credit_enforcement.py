@@ -186,6 +186,51 @@ class TestRefresherSubBudget:
         assert await refresher_headroom() == 20
 
 
+class TestOwnerCapsNeedDeveloperMode:
+    @pytest.fixture
+    def dev_mode_off(self, monkeypatch):
+        from app.services import dev_mode
+
+        monkeypatch.setattr(dev_mode, "_persisted", False)
+
+    @pytest.mark.asyncio
+    async def test_spend_gate_does_not_block_without_developer_mode(self, credits_env, dev_mode_off):
+        _fill(11_000)
+        await spend_gate(5, purpose="test")
+
+    @pytest.mark.asyncio
+    async def test_bulk_publish_is_not_trimmed_without_developer_mode(self, credits_env, dev_mode_off):
+        _fill(11_000)
+        assert await trim_to_budget(40, purpose="test") == 40
+
+    @pytest.mark.asyncio
+    async def test_manual_refresh_is_not_capped_at_300_without_developer_mode(self, credits_env, dev_mode_off):
+        from app.services.ebay_listing_refresher import _apply_credit_budget
+
+        _fill(300, kind="relist", source="refresher")
+        ids = [f"item{i}" for i in range(5)]
+        kept, skipped = await _apply_credit_budget(ids, {})
+        assert kept == ids
+        assert skipped == []
+
+    @pytest.mark.asyncio
+    async def test_manual_refresh_stays_capped_in_developer_mode(self, credits_env):
+        from app.services.ebay_listing_refresher import _apply_credit_budget
+
+        _fill(300, kind="relist", source="refresher")
+        kept, skipped = await _apply_credit_budget(["a", "b"], {})
+        assert kept == []
+        assert len(skipped) == 2
+
+    @pytest.mark.asyncio
+    async def test_auto_refresh_is_not_boundary_restricted_without_developer_mode(self, credits_env, dev_mode_off):
+        from app.services.ebay_listing_refresher import _boundary_only_hard_tier
+
+        kept, skipped = await _boundary_only_hard_tier(["a", "b"], [{"item_id": "a"}, {"item_id": "b"}])
+        assert kept == ["a", "b"]
+        assert skipped == 0
+
+
 class TestRecordingOnlyOnSuccess:
     """A publish that failed must not be billed; one that succeeded must be."""
 

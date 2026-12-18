@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 
 from app.models.card import CardPrices, EbayExportSettings, select_priced_variant
-from app.services.price_enrichment import CONDITION_MULTIPLIERS
+from app.services.price_enrichment import CONDITION_MULTIPLIERS, apply_price_rules
 
 logger = logging.getLogger(__name__)
 
@@ -33,18 +32,7 @@ def _load_pricing_settings() -> EbayExportSettings:
 
 
 def compute_target_price(market_price: float, settings: EbayExportSettings) -> float:
-    """Target listing price for a (condition-adjusted) market price.
-
-    Mirrors compute_listing_price so the audit target matches what the app would
-    actually list the card at: add the configured pricing adjustment, apply the
-    floor, and optionally round to .99 — all pulled from the Settings page.
-    """
-    adjusted = round(market_price + settings.pricing_adjustment, 2)
-    floor = max(0.01, settings.floor_price)
-    result = adjusted if market_price > floor else round(max(floor, adjusted), 2)
-    if settings.round_to_99:
-        result = round(math.floor(result) + 0.99, 2)
-    return result
+    return apply_price_rules(market_price, settings)
 
 
 def _get_variant_market_price(

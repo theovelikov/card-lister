@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 const PLATFORM_FILTER_KEY = "pokemon-lister-history-platform-filter";
+const HISTORY_REFRESH_MS = 5000;
 
 function computePageSize(): number {
   const w = window.innerWidth;
@@ -69,6 +70,18 @@ export default function HistoryPage() {
     [pageSizeRef, setHasMore, setCurrentPage]
   );
 
+  const refreshQuietly = useCallback(async () => {
+    const page = currentPageRef.current;
+    const pageSize = pageSizeRef.current;
+    const filter = filterRef.current;
+    try {
+      const result = await getSessionSummariesPage(page * pageSize, pageSize, filter);
+      if (page !== currentPageRef.current || filter !== filterRef.current) return;
+      setSessions((prev) => (JSON.stringify(prev) === JSON.stringify(result.summaries) ? prev : result.summaries));
+      setHasMore(result.hasMore);
+    } catch {}
+  }, [pageSizeRef, setHasMore]);
+
   const selection = useHistorySelection({ sessions, currentPage, fetchPage });
   const editing = useHistoryEditing({ sessions, setSessions });
 
@@ -87,19 +100,15 @@ export default function HistoryPage() {
     fetchPage(0);
   }, [fetchPage]);
 
-  // Sessions the server is still identifying grow their card count as the job
-  // runs, so refresh the page while any of them is in flight.
-  const hasIdentifying = sessions.some((s) => s.status === "identifying");
   useEffect(() => {
-    if (!hasIdentifying) return;
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") fetchPage(currentPageRef.current);
-    }, 5000);
+      if (document.visibilityState === "visible") void refreshQuietly();
+    }, HISTORY_REFRESH_MS);
     return () => clearInterval(timer);
-  }, [hasIdentifying, fetchPage]);
+  }, [refreshQuietly]);
 
   const handleLoad = (id: string) => {
-    navigate(`/review/${id}`);
+    navigate(`/review/${encodeURIComponent(id)}`);
   };
 
   const handleDelete = async (id: string) => {

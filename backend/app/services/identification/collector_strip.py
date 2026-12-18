@@ -26,7 +26,7 @@ import numpy as np
 from PIL import Image
 
 from app.db.database import get_connection
-from app.services.tesseract import TESSERACT_AVAILABLE, pytesseract
+from app.services.tesseract import pytesseract, tesseract_available
 
 from .ocr_number_matching import normalize_card_number, ocr_total_prefix_match
 
@@ -208,7 +208,7 @@ def read_collector_strip(
     carry: a code plus a numerator that together name a card the hash already
     ranked is the same two-signal agreement by another route.
     """
-    if not TESSERACT_AVAILABLE:
+    if not tesseract_available():
         return None
     index = _code_index(language, game)
     if not index:

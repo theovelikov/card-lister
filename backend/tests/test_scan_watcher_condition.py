@@ -227,3 +227,84 @@ class TestOnlyImagesInsideTheWatchedFolder:
         assert _stored_cards() == []
         assert watcher_db.is_file_processed(str(front))
         watcher_env["identifier"].identify.assert_not_called()
+
+
+def _stored_session() -> dict:
+    conn = session_store_db._get_conn()
+    try:
+        row = conn.execute("SELECT data FROM session_store").fetchone()
+    finally:
+        conn.close()
+    return json.loads(row["data"])
+
+
+class TestWatcherPaths:
+    def test_hash_in_a_subfolder_name_gives_url_safe_ids_and_previews(self, watcher_env, tmp_path):
+        sub = watcher_env["scan_dir"] / "Box #3?"
+        sub.mkdir()
+        front = sub / "img#1.png"
+        back = sub / "img#2.png"
+        for p in (front, back):
+            Image.new("RGB", (60, 84), (30, 60, 140)).save(p, format="PNG")
+        watcher_env["watcher"]._process_batch_locked("Box #3?", [front, back], skip_stability=True)
+
+        session = _stored_session()
+        assert not any(ch in session["id"] for ch in "#?% ")
+        assert session["id"].startswith("watcher-w9-box-3-")
+        card = session["cards"][0]
+        for url in (card["preview"], card["backPreview"]):
+            assert not any(ch in url for ch in "#?%")
+            assert (tmp_path / "data" / url.removeprefix("/")).is_file()
+
+    def test_an_existing_session_keeps_its_old_id(self, watcher_env):
+        session_store_db._init_sqlite()
+        conn = session_store_db._get_conn()
+        try:
+            conn.execute(
+                "INSERT INTO session_store (id, user_id, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                ("watcher-w9-box-#3", "dev-user", json.dumps({"cards": []}), "2026-12-01", "2026-12-01"),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        assert watcher_env["watcher"]._session_id("Box #3") == "watcher-w9-box-#3"
+        assert watcher_env["watcher"]._session_id("Box #4").startswith("watcher-w9-box-4-")
+        assert watcher_env["watcher"]._session_id("Box 5") == "watcher-w9-box-5"
+
+    def test_heic_is_converted_outside_the_watched_folder(self, watcher_env, tmp_path):
+        watcher_env["watcher"]._image_extensions = {".png", ".heic"}
+        watcher_env["watcher"]._mode = "front-only"
+        front = watcher_env["scan_dir"] / "img001.heic"
+        Image.new("RGB", (60, 84), (30, 60, 140)).save(front, format="PNG")
+        _run_batch(watcher_env, [front])
+
+        assert sorted(p.name for p in watcher_env["scan_dir"].iterdir()) == ["img001.heic"]
+        assert (tmp_path / "data" / "raw_cache" / "box-1-raw" / "img001.jpg").is_file()
+        assert _stored_cards()[0]["preview"].endswith("/img001.jpg")
+
+
+def test_a_symlinked_watch_folder_accepts_events_from_its_real_path(tmp_path):
+    real = tmp_path / "real"
+    (real / "Box 1").mkdir(parents=True)
+    link = tmp_path / "Dropbox"
+    link.symlink_to(real, target_is_directory=True)
+    scan = real / "Box 1" / "img001.jpg"
+    Image.new("RGB", (60, 84)).save(scan)
+
+    watcher = ScanWatcher(slot=0, watch_dir=str(link), debounce_seconds=60)
+    try:
+        watcher._on_new_file(scan)
+        assert watcher._pending == {"Box 1": {scan}}
+        assert watcher.get_status()["watch_directory"] == str(link)
+    finally:
+        watcher.stop()
+
+
+@pytest.mark.parametrize(("desktop", "expected"), [(True, "Grant Card Lister"), (False, "Grant the terminal/Python")])
+def test_mac_permission_error_names_the_app_that_needs_access(tmp_path, monkeypatch, desktop, expected):
+    monkeypatch.setattr("app.services.scan_watcher.sys.platform", "darwin")
+    monkeypatch.setattr("app.services.scan_watcher.DESKTOP", desktop)
+    monkeypatch.setattr("app.services.scan_watcher.os.scandir", MagicMock(side_effect=PermissionError))
+    watcher = ScanWatcher(slot=0, watch_dir=str(tmp_path))
+    with pytest.raises(PermissionError, match=expected):
+        watcher.start()

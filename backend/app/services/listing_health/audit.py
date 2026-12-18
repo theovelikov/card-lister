@@ -90,13 +90,11 @@ def _load_price_audit_map() -> dict[str, dict]:
 def run_health_audit() -> dict:
     """Scan all cached listings and compute health scores."""
     cached = load_cache()
-    if not cached:
-        raise RuntimeError("No eBay inventory cache. Sync from eBay first.")
 
     # Only score listings that are live AND in stock: a sold/shipped listing
     # has nothing left to optimize. sellable_items adds the stock gate (cache
     # qty + local-DB available counts) on top of the Active-status gate.
-    items = sellable_items(cached)
+    items = sellable_items(cached) if cached else []
     if not items:
         return {
             "total_checked": 0,

@@ -776,6 +776,33 @@ def get_locations_by_set(set_name: str, status: str | None = "available") -> lis
         return [dict(r) for r in rows]
 
 
+def search_locations(query: str, limit: int = 40, available_only: bool = True) -> list[dict]:
+    where, params = base.term_filters(query, ["card_name", "set_name", "card_number", "storage_location"])
+    if not where:
+        return []
+    if available_only:
+        where.append("status = 'available'")
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT 'tcg:' || tcgplayer_sku_id AS key, tcgplayer_sku_id, "
+            "  MAX(card_name) AS card_name, MAX(set_name) AS set_name, MAX(card_number) AS card_number, "
+            "  MAX(condition) AS condition, MAX(finish) AS finish, COUNT(*) AS available_count, "
+            "  GROUP_CONCAT(storage_location, '|') AS storage_locations "
+            "FROM tcgplayer_inventory "
+            f"WHERE {' AND '.join(where)} "
+            "GROUP BY tcgplayer_sku_id "
+            "ORDER BY card_name COLLATE NOCASE "
+            "LIMIT ?",
+            (*params, limit),
+        ).fetchall()
+    results = []
+    for r in rows:
+        row = dict(r)
+        row["storage_locations"] = base.distinct_locations(row["storage_locations"])
+        results.append(row)
+    return results
+
+
 def count_by_status() -> dict[str, int]:
     """Count inventory rows by status."""
     with get_db() as conn:

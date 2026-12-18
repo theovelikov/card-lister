@@ -14,17 +14,22 @@ from app.config import DESKTOP, save_ebay_mode, settings
 from app.services import ebay_broker
 from app.services.ebay_account import (
     clear_policies,
+    create_default_location,
     get_policies,
     refresh_policies,
 )
 from app.services.ebay_auth import (
+    EbaySignInRequired,
+    check_auth_status,
     disconnect,
     exchange_code_for_tokens,
     exchange_code_via_broker,
     get_auth_status,
     get_authorization_url,
+    sandbox_allowed,
     save_manual_tokens,
 )
+from app.services.listing_location import ListingSetupError
 
 
 class SetModeRequest(BaseModel):
@@ -33,6 +38,11 @@ class SetModeRequest(BaseModel):
 
 class SetTokensRequest(BaseModel):
     access_token: str
+
+
+class DefaultLocationRequest(BaseModel):
+    item_location: str = ""
+    item_postal_code: str = ""
 
 
 class ExchangeCodeRequest(BaseModel):
@@ -58,6 +68,7 @@ def _frontend_url(request: Request) -> str:
     return "http://localhost:5173"
 
 
+SANDBOX_UNAVAILABLE = "eBay's Sandbox test site is only available in Developer mode."
 STATE_ERROR = "That eBay sign-in link expired or didn't come from Card Lister. Please try again."
 PASTE_STATE_ERROR = (
     "Start the eBay sign-in from Card Lister, approve it on eBay, then paste the whole address your browser shows "
@@ -134,9 +145,9 @@ async def ebay_exchange_code(body: ExchangeCodeRequest):
 
 
 @router.get("/ebay/status")
-def ebay_status():
+async def ebay_status():
     """Return the current eBay connection status."""
-    return get_auth_status()
+    return await check_auth_status()
 
 
 @router.post("/ebay/disconnect")
@@ -159,6 +170,8 @@ def ebay_set_tokens(body: SetTokensRequest):
 @router.post("/ebay/set-mode")
 def ebay_set_mode(body: SetModeRequest):
     """Switch between eBay sandbox and production environments."""
+    if body.use_sandbox and not sandbox_allowed():
+        raise HTTPException(status_code=400, detail=SANDBOX_UNAVAILABLE)
     settings.ebay_use_sandbox = body.use_sandbox
     save_ebay_mode(body.use_sandbox)
     return get_auth_status()
@@ -194,3 +207,15 @@ async def ebay_policies_refresh():
         raise HTTPException(status_code=502, detail=str(e))
 
     return data
+
+
+@router.post("/ebay/locations/default")
+async def ebay_create_default_location(body: DefaultLocationRequest):
+    try:
+        return await create_default_location(body.item_location, body.item_postal_code)
+    except ListingSetupError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except EbaySignInRequired:
+        raise
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))

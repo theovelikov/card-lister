@@ -799,10 +799,12 @@ def compute_listing_price(
         return None
 
     multiplier = CONDITION_MULTIPLIERS.get(condition, 1.0)
-    adjusted = round(base_price * multiplier + settings.pricing_adjustment, 2)
-    floor = max(0.01, settings.floor_price)
+    return apply_price_rules(base_price * multiplier, settings)
 
-    result = adjusted if base_price > floor else round(max(floor, adjusted), 2)
-    if getattr(settings, "round_to_99", True):
+
+def apply_price_rules(price: float, settings: EbayExportSettings) -> float:
+    floor = max(0.01, settings.floor_price)
+    result = round(max(floor, price + settings.pricing_adjustment), 2)
+    if settings.round_to_99:
         result = round(math.floor(result) + 0.99, 2)
     return result

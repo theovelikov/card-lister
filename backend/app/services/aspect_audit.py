@@ -457,12 +457,10 @@ def _targeted_identity_fix(
 
 def run_aspect_audit() -> dict:
     cached = load_cache()
-    if not cached:
-        raise RuntimeError("No eBay inventory cache. Sync from eBay first.")
 
     # Skip listings that aren't live AND in stock: no point auditing aspects on
     # a sold/shipped card. sellable_items adds the stock gate to the Active gate.
-    items = sellable_items(cached)
+    items = sellable_items(cached) if cached else []
     if not items:
         return {"total_checked": 0, "total_mismatched": 0, "scanned_at": int(time.time()), "items": []}
 

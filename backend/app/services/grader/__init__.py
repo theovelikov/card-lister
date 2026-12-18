@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import cv2
+import numpy as np
 from PIL import Image
 
 from app.config import DATA_DIR
@@ -77,8 +78,10 @@ def _analyze_side(
     # 4:4:4 chroma: 4:2:0 subsampling smears coloured edges, which is exactly
     # where edge/corner whitening shows.
     params = [cv2.IMWRITE_JPEG_QUALITY, 95, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444]
-    if not cv2.imwrite(str(path), card, params):
+    ok, encoded = cv2.imencode(".jpg", card, params)
+    if not ok:
         raise OSError(f"could not write {path}")
+    path.write_bytes(encoded.tobytes())
 
     h, w = card.shape[:2]
     return SideAnalysis(
@@ -162,7 +165,11 @@ def auto_centering_confidence(analysis_id: str, side: Side) -> float | None:
     The contract has no slot for it once a user edit sets confidence to 1.0,
     so a reset to auto lines recovers it from the image instead."""
     path = _image_path(analysis_id, side)
-    card = cv2.imread(str(path))
+    try:
+        data = np.fromfile(path, dtype=np.uint8)
+    except OSError:
+        return None
+    card = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
     if card is None:
         return None
     _lines, confidence, _skew = measure_centering(card, blue_back=side == "back" and is_blue_back(card))

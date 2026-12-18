@@ -135,8 +135,47 @@ describe("eBay account tab", () => {
     await user.click(screen.getByRole("button", { name: /save keys/i }));
 
     expect(await screen.findByText(/your real eBay store/i)).toBeInTheDocument();
-    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     const statusCalls = fetchMock.mock.calls.filter(([url]) => url.endsWith("/auth/ebay/status"));
     expect(statusCalls.length).toBe(2);
+  });
+
+  it("hides the Sandbox switch from public users on Production", async () => {
+    renderTab([ebayInfo({ configured: true, mode: "own_keys" })], [{ connected: false, sandbox: false }]);
+
+    expect(await screen.findByText(/your real eBay store/i, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+  });
+
+  it("keeps the Sandbox switch in Developer mode", async () => {
+    renderTab(
+      [
+        makeAppInfo({
+          dev_mode: true,
+          ebay: { configured: true, connected: false, broker_available: false, mode: "own_keys" },
+        }),
+      ],
+      [{ connected: false, sandbox: false }]
+    );
+
+    expect(await screen.findByRole("switch", {}, { timeout: 4000 })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("asks to sign in again when eBay rejected the saved login", async () => {
+    renderTab(
+      [ebayInfo({ configured: true, mode: "own_keys" })],
+      [
+        {
+          connected: false,
+          needs_sign_in: true,
+          message: "Your eBay sign-in has expired or was revoked. Sign in to eBay again in Settings → eBay Account.",
+          sandbox: false,
+        },
+      ]
+    );
+
+    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent(/sign in to eBay again/i);
+    expect(screen.queryByText(/connected as/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /open ebay authorization/i })).toBeInTheDocument();
   });
 });

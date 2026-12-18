@@ -14,6 +14,7 @@ import {
   syncAnalytics,
   syncFinances,
 } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
 import { batchOp } from "@/lib/batchOp";
 import { EBAY_METRICS_LAG_DAYS, isAuditFresh } from "@/lib/freshness";
 import type {
@@ -164,8 +165,7 @@ export function usePerformance(visible?: boolean) {
         await handleRefresh({ silent: opts?.silent });
       } catch (e) {
         if (!opts?.silent) {
-          const msg =
-            e instanceof Error && e.message.includes("403") ? "Re-consent required for analytics" : "Sync failed";
+          const msg = e instanceof ApiError && e.status === 403 ? "Re-consent required for analytics" : "Sync failed";
           showToast(msg, "error");
         }
         const auth = await checkAnalyticsAuth().catch(() => null);
@@ -353,7 +353,7 @@ export function usePerformance(visible?: boolean) {
       await handleRefresh();
     } catch (e) {
       const msg =
-        e instanceof Error && e.message.includes("403")
+        e instanceof ApiError && e.status === 403
           ? "Re-consent required — reconnect eBay in Settings to enable fee data"
           : "Fee sync failed";
       showToast(msg, "error");

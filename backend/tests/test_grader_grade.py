@@ -93,3 +93,38 @@ def test_distribution_sums_to_one(left):
     assert sum(g.distribution.values()) == pytest.approx(1.0, abs=1e-6)
     assert g.distribution["10"] == pytest.approx(g.p10, abs=1e-3)
     assert g.likely_grade == max(g.distribution, key=g.distribution.get)
+
+
+def _unread_back() -> SideAnalysis:
+    back = _side(3.0, 3.0).model_copy(update={"side": "back"})
+    return back.model_copy(
+        update={
+            "corners": [loc.model_copy(update={"confidence": 0.0}) for loc in back.corners],
+            "edges": [loc.model_copy(update={"confidence": 0.0}) for loc in back.edges],
+        }
+    )
+
+
+def test_unread_back_corners_and_edges_show_as_unknown():
+    g = estimate_grade(_side(3.0, 3.0), _unread_back(), None)
+    back = {s.criterion: s for s in g.subgrades if s.side == "back"}
+    assert back["corners"].pass_prob is None and back["edges"].pass_prob is None
+    assert back["corners"].detail == "not read (card edge not located)"
+
+
+def test_unread_back_wear_weighs_like_a_missing_back_photo():
+    front = _side(3.0, 3.0)
+    unread = estimate_grade(front, _unread_back(), None)
+    no_back = estimate_grade(front, None, None)
+    clean_back = estimate_grade(front, _side(3.0, 3.0).model_copy(update={"side": "back"}), None)
+    eight_unseen_locations = 0.9**8
+    assert unread.p10 > clean_back.p10 * eight_unseen_locations * 1.5
+    assert unread.p10 == pytest.approx(clean_back.p10 * 0.95 / _clean_wear_p10(clean_back), rel=0.05)
+    assert unread.p10 >= no_back.p10 * 0.5
+
+
+def _clean_wear_p10(g) -> float:
+    import math
+
+    back = _side(3.0, 3.0).model_copy(update={"side": "back"})
+    return math.prod(loc.pass_prob for loc in [*back.corners, *back.edges])

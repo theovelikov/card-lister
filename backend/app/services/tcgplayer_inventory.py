@@ -23,7 +23,7 @@ from app.db.tcgplayer_db import (
     get_exports as db_get_exports,
 )
 from app.models.card import EbayExportSettings, EbayListingItem
-from app.services.tcgplayer_export import _find_sku, _get_sku_db, _map_condition
+from app.services.tcgplayer_export import _find_sku, _get_sku_db
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,6 @@ def record_export(
 
     Returns summary: {export_id, recorded, skipped, total_items}.
     """
-    sku_db = _get_sku_db(language)
     export_id = upsert_export(session_id, len(items), language)
 
     recorded = 0
@@ -49,8 +48,8 @@ def record_export(
 
     for item in items:
         card = item.card
-        _map_condition(item.condition, item.finish)
-        matched_row = _find_sku(item, sku_db)
+        item_lang = item.language or language
+        matched_row = _find_sku(item, _get_sku_db("ja" if item_lang == "ja" else "en"))
 
         sku_id = matched_row.get("TCGplayer Id", "") if matched_row else ""
 

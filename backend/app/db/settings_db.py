@@ -34,15 +34,22 @@ def get_all_settings() -> dict[str, str]:
         return {r["key"]: r["value"] for r in rows}
 
 
+_LEGACY_TITLE_TEMPLATE = "Pokemon {name} {card_number} {set_name} {rarity} {finish} {condition} TCG"
+_BRAND_TITLE_TEMPLATE = "{brand} {name} {card_number} {set_name} {rarity} {finish} {condition} TCG"
+
+
 def get_ebay_export_settings() -> dict | None:
     """Load persisted EbayExportSettings from the database."""
     raw = get_setting("ebay_export_settings")
     if raw is None:
         return None
     try:
-        return json.loads(raw)
+        data = json.loads(raw)
     except (json.JSONDecodeError, TypeError):
         return None
+    if isinstance(data, dict) and data.get("title_template") == _LEGACY_TITLE_TEMPLATE:
+        data["title_template"] = _BRAND_TITLE_TEMPLATE
+    return data
 
 
 def save_ebay_export_settings(settings_dict: dict) -> None:

@@ -137,9 +137,9 @@ def _name_crop_matches_catalog(image: Image.Image) -> bool:
 
 def _is_upside_down(scan: Image.Image) -> bool:
     """Compare OCR confidence of the extracted card as-is vs flipped 180."""
-    from app.services.ocr import TESSERACT_AVAILABLE
+    from app.services.tesseract import tesseract_available
 
-    if not TESSERACT_AVAILABLE:
+    if not tesseract_available():
         return False
 
     card = extract_card_from_scan(scan)

@@ -69,11 +69,12 @@ describe("identifyCard", () => {
 });
 
 describe("exportCsv", () => {
-  it("sends JSON body and returns Blob", async () => {
+  it("sends JSON body and returns the Blob with the count of cards lacking photos", async () => {
     const mockBlob = new Blob(["csv,data"], { type: "text/csv" });
     const mockResponse = {
       ok: true,
       status: 200,
+      headers: new Headers({ "X-Cards-Without-Photos": "2" }),
       blob: vi.fn().mockResolvedValue(mockBlob),
       text: vi.fn().mockResolvedValue("csv,data"),
     } as unknown as Response;
@@ -83,7 +84,8 @@ describe("exportCsv", () => {
     const settings = makeSettings();
     const result = await exportCsv(items, settings);
 
-    expect(result).toBeInstanceOf(Blob);
+    expect(result.blob).toBeInstanceOf(Blob);
+    expect(result.cardsWithoutPhotos).toBe(2);
 
     const [url, options] = vi.mocked(globalThis.fetch).mock.calls[0];
     expect(url).toContain("/export/csv");
@@ -198,6 +200,18 @@ describe("bulkPublishToEbay", () => {
     expect(result.errors).toBe(1);
     expect(result.results[0].status).toBe("error");
     expect(onCardProcessed).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops at an expired eBay sign-in and gives every card the plain message", async () => {
+    const items = Array.from({ length: 30 }, (_, i) => makeListingItem({ custom_label: `card-${i}` }));
+    const detail = "Your eBay sign-in has expired or was revoked. Sign in to eBay again in Settings → eBay Account.";
+    vi.mocked(globalThis.fetch).mockResolvedValue(mockFetchResponse({ detail, reason: "ebay_sign_in_required" }, 401));
+
+    const result = await bulkPublishToEbay(items, makeSettings());
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(result.errors).toBe(30);
+    expect(result.results.every((r) => r.error === detail)).toBe(true);
   });
 });
 

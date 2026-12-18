@@ -31,7 +31,10 @@ export interface CardEntry {
   /** @see PersistedCard.ingestFront */
   ingestFront?: number;
   ingestBack?: number;
+  errorReason?: CardErrorReason;
 }
+
+export type CardErrorReason = "unreadable";
 
 export type SessionStatus = "identifying" | "ready" | "failed";
 
@@ -52,6 +55,7 @@ export interface PersistedCard {
    */
   ingestFront?: number;
   ingestBack?: number;
+  errorReason?: CardErrorReason;
 }
 
 export interface ExportRecord {

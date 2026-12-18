@@ -72,7 +72,7 @@ const navSections: NavSection[] = [
   },
   {
     items: [
-      { to: "/notifications", icon: Bell, label: "Notifications", tint: "text-blue-400" },
+      { to: "/notifications", icon: Bell, label: "Notifications", tint: "text-blue-400", devOnly: true },
       { to: "/settings", icon: Settings, label: "Settings", tint: "text-amber-400" },
     ],
   },
@@ -80,8 +80,8 @@ const navSections: NavSection[] = [
 
 export function SidebarNav({ sidebarOpen }: { sidebarOpen: boolean }) {
   const { hasActiveBlocker, requestNavigation } = useNavigationGuard();
-  const notificationCount = useNotificationCount();
   const { devMode } = useAppInfo();
+  const notificationCount = useNotificationCount(devMode);
   const sections = navSections
     .map((section) => ({ ...section, items: visibleForMode(section.items, devMode) }))
     .filter((section) => section.items.length > 0);

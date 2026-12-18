@@ -88,6 +88,32 @@ describe("useOrdersCache", () => {
     expect(result.current.refreshing).toBe(true);
   });
 
+  it("never asks the server for orders while eBay is not connected", async () => {
+    getOrdersMock.mockRejectedValue(new Error('API error 502: {"detail":"Not connected to eBay"}'));
+    const { result } = renderHook(() => useOrdersCache(showToast, false));
+
+    expect(result.current.loading).toBe(false);
+    await act(async () => {
+      await result.current.loadOrders(true);
+    });
+    expect(getOrdersMock).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
+    expect(result.current.orders).toHaveLength(0);
+  });
+
+  it("starts loading once eBay is connected", async () => {
+    getOrdersMock.mockResolvedValue(payload(false));
+    const { result, rerender } = renderHook(({ enabled }) => useOrdersCache(showToast, enabled), {
+      initialProps: { enabled: false },
+    });
+    rerender({ enabled: true });
+    await act(async () => {
+      await result.current.loadOrders();
+    });
+    expect(getOrdersMock).toHaveBeenCalledTimes(1);
+    expect(result.current.orders).toHaveLength(2);
+  });
+
   it("turns indicator off when a poll errors", async () => {
     sessionStorage.setItem("orders-cache", JSON.stringify({ orders: payload(false).orders, sync: null }));
     getOrdersMock.mockResolvedValue(payload(true));

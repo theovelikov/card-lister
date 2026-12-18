@@ -3,6 +3,7 @@
 import importlib
 import importlib.util
 import logging
+import os
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
 
@@ -11,7 +12,7 @@ from pillow_heif import register_heif_opener
 register_heif_opener()
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
@@ -56,6 +57,9 @@ from app.routers import (
 from app.routers import settings as settings_router
 from app.services import dev_mode
 from app.services.background_tasks import BackgroundTaskSupervisor, event_loop_watchdog
+from app.services.backup import restored_name_on_this_os
+from app.services.ebay_auth import EbaySignInRequired, leave_unusable_sandbox
+from app.services.ebay_export import CARDS_WITHOUT_PHOTOS_HEADER
 
 restock = importlib.import_module("app.routers.restock") if importlib.util.find_spec("app.routers.restock") else None
 
@@ -69,6 +73,7 @@ async def lifespan(app: FastAPI):
     load_persisted_settings()
     write_data_dir_marker()
     dev_mode.migrate()
+    leave_unusable_sandbox()
     init_db()
     from app.db.inventory_db import init_inventory_db
 
@@ -214,6 +219,12 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=[
+        CARDS_WITHOUT_PHOTOS_HEADER,
+        "X-Tcgplayer-Skipped",
+        "X-Tcgplayer-Skipped-Count",
+        "X-Tcgplayer-Skipped-Indexes",
+    ],
 )
 
 # Large JSON payloads (performance dashboard ~2.7MB, inventory list, price
@@ -291,6 +302,11 @@ async def tailnet_guard(request, call_next):
     return JSONResponse({"detail": "Forbidden"}, status_code=403)
 
 
+@app.exception_handler(EbaySignInRequired)
+async def ebay_sign_in_required(request: Request, exc: EbaySignInRequired):
+    return JSONResponse({"detail": str(exc), "reason": "ebay_sign_in_required"}, status_code=401)
+
+
 app.include_router(app_info.router)
 app.include_router(identify.router)
 app.include_router(export.router)
@@ -330,6 +346,18 @@ class RevalidatingStaticFiles(StaticFiles):
     Previews are stored as JPEG under their scan's original ``.png`` name
     (see scan_image_prep), so the type is read from the bytes, not the suffix.
     """
+
+    def lookup_path(self, path: str) -> tuple[str, os.stat_result | None]:
+        try:
+            found = super().lookup_path(path)
+        except OSError:
+            found = ("", None)
+        if found[1] is not None:
+            return found
+        restored = restored_name_on_this_os(path)
+        if restored is None or restored == path:
+            return found
+        return super().lookup_path(restored)
 
     def file_response(self, full_path, *args, **kwargs):  # type: ignore[override]
         response = super().file_response(full_path, *args, **kwargs)

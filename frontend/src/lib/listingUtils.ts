@@ -32,7 +32,7 @@ export function lookupLanguage(sessionLanguage: string, override?: string): stri
   return override || sessionLanguage;
 }
 
-const DROP_ORDER = ["{condition}", "{rarity}", "{finish}"];
+const DROP_ORDER = ["{brand}", "{condition}", "{rarity}", "{finish}"];
 
 const MIN_TITLE_LENGTH = 60;
 
@@ -145,6 +145,7 @@ export function buildListingTitle(card: CardEntry, template: string, sessionLang
     "{rarity}": displayRarity,
     "{finish}": displayFinish,
     "{condition}": listing?.condition ?? "",
+    "{brand}": c.game === "mtg" ? "MTG" : "Pokemon",
   };
   const effLang = effectiveLanguage(sessionLanguage, c.language, listing?.language);
   replacements["{language}"] = languageTag(effLang);
@@ -169,7 +170,9 @@ export function buildListingTitle(card: CardEntry, template: string, sessionLang
 
   // Phase 1: DROP — if over 80 chars, progressively remove low-priority tokens
   if (title.length > TITLE_MAX_LENGTH) {
+    const leadsWithBrand = template.trimStart().startsWith("{brand}");
     for (const token of DROP_ORDER) {
+      if (token === "{brand}" && leadsWithBrand) continue;
       if (template.includes(token)) {
         replacements[token] = "";
         title = build(replacements);

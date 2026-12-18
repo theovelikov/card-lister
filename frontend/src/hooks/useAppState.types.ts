@@ -238,7 +238,7 @@ export function computePrice(
   const adjusted = +(base * multiplier + settings.pricing_adjustment).toFixed(2);
   const floor = Math.max(0.01, settings.floor_price ?? 0);
 
-  const result = base > floor ? adjusted : Math.max(floor, adjusted);
+  const result = Math.max(floor, adjusted);
   return settings.round_to_99 ? roundTo99(result) : result;
 }
 

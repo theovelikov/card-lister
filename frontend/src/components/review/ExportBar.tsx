@@ -12,6 +12,7 @@ export function ExportBar({
   isPublishing,
   ebayConnected,
   exportError,
+  exportNotice,
   publishSummary,
   imageUploadErrors,
   settings,
@@ -22,6 +23,7 @@ export function ExportBar({
   onPublish,
   onUseCatalogImagesChange,
   onDismissError,
+  onDismissNotice,
   onDismissSummary,
   onDismissImageErrors,
   onDismissCardkingdomQueued,
@@ -39,6 +41,7 @@ export function ExportBar({
   isPublishing: boolean;
   ebayConnected: boolean | null;
   exportError: string | null;
+  exportNotice?: string | null;
   publishSummary: {
     total: number;
     published: number;
@@ -59,6 +62,7 @@ export function ExportBar({
   onPublish: () => void;
   onUseCatalogImagesChange: (value: boolean) => void;
   onDismissError: () => void;
+  onDismissNotice?: () => void;
   onDismissSummary: () => void;
   onDismissImageErrors: () => void;
   onDismissCardkingdomQueued?: () => void;
@@ -80,7 +84,8 @@ export function ExportBar({
   if (!settings.merchant_location_key) missingPolicies.push("Location");
   const policiesConfigured = missingPolicies.length === 0;
 
-  const hasBanner = !!exportError || imageUploadErrors.length > 0 || !!publishSummary || !!cardkingdomQueued;
+  const hasBanner =
+    !!exportError || !!exportNotice || imageUploadErrors.length > 0 || !!publishSummary || !!cardkingdomQueued;
   if (bannersOnly && !hasBanner) return null;
 
   return (
@@ -247,6 +252,15 @@ export function ExportBar({
           <AlertTriangle size={13} />
           <span className="flex-1">{exportError}</span>
           <button onClick={onDismissError} className="rounded p-0.5 hover:bg-red-100 dark:hover:bg-red-900/30">
+            <X size={12} />
+          </button>
+        </div>
+      )}
+      {exportNotice && (
+        <div className="flex items-center gap-2 border-t border-yellow-300 bg-yellow-50 px-4 py-2 text-xs text-yellow-700 dark:border-yellow-900/50 dark:bg-yellow-950/20 dark:text-yellow-400">
+          <AlertTriangle size={13} />
+          <span className="flex-1">{exportNotice}</span>
+          <button onClick={onDismissNotice} className="rounded p-0.5 hover:bg-yellow-100 dark:hover:bg-yellow-900/30">
             <X size={12} />
           </button>
         </div>

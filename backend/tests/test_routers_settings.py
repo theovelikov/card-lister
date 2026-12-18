@@ -74,3 +74,15 @@ class TestSettingsEndpoints:
         data = resp.json()["settings"]
         assert data["shipping_cost"] == 2.00
         assert data["floor_price"] == 1.49
+
+    def test_old_pokemon_title_default_becomes_brand_token(self, settings_client):
+        old = "Pokemon {name} {card_number} {set_name} {rarity} {finish} {condition} TCG"
+        settings_client.put("/api/settings/ebay-export", json={"settings": {"title_template": old}})
+        data = settings_client.get("/api/settings/ebay-export").json()["settings"]
+        assert data["title_template"] == "{brand} {name} {card_number} {set_name} {rarity} {finish} {condition} TCG"
+
+    def test_custom_title_template_is_kept(self, settings_client):
+        custom = "Pokemon {name} {set_name} Fast Ship"
+        settings_client.put("/api/settings/ebay-export", json={"settings": {"title_template": custom}})
+        data = settings_client.get("/api/settings/ebay-export").json()["settings"]
+        assert data["title_template"] == custom

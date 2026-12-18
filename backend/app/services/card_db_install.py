@@ -14,6 +14,7 @@ import zstandard
 from fastapi import HTTPException
 
 from app.config import DATA_DIR
+from app.db.base import connect_readonly
 from app.infrastructure.atomic_file import atomic_write_text
 
 logger = logging.getLogger(__name__)
@@ -93,13 +94,32 @@ def _notify_installed() -> None:
             logger.exception("Card database post-install step failed")
 
 
+OFFLINE_MESSAGE = "Couldn't download — check your internet connection and try again."
+
+
+def install_error_message(exc: Exception) -> str:
+    if isinstance(exc, CardDbInstallError):
+        return str(exc)
+    if isinstance(exc, (requests.ConnectionError, requests.Timeout)):
+        return OFFLINE_MESSAGE
+    if isinstance(exc, requests.HTTPError):
+        code = exc.response.status_code if exc.response is not None else None
+        suffix = f" (error {code})" if code else ""
+        return f"The download server didn't answer{suffix}. Try again in a few minutes."
+    if isinstance(exc, requests.RequestException):
+        return OFFLINE_MESSAGE
+    if isinstance(exc, OSError):
+        return f"Couldn't save the card database on this computer: {exc.strerror or 'disk error'}."
+    return "The card database couldn't be installed. Try again."
+
+
 def _run(url: str) -> None:
     try:
         install(url)
         _update(state="done")
     except Exception as exc:
         logger.exception("Card database install failed")
-        _update(state="error", error=str(exc) or exc.__class__.__name__)
+        _update(state="error", error=install_error_message(exc))
         return
     _notify_installed()
 
@@ -130,7 +150,7 @@ def _decompress(source: Path, dest: Path) -> None:
 
 def _validate(path: Path) -> None:
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        conn = connect_readonly(path)
         try:
             conn.execute("SELECT id FROM cards LIMIT 1").fetchall()
         finally:
@@ -227,7 +247,7 @@ def installed_info() -> dict:
     count = 0
     if size:
         try:
-            conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+            conn = connect_readonly(DB_PATH)
             try:
                 count = conn.execute("SELECT COUNT(*) FROM cards").fetchone()[0]
             finally:
@@ -243,7 +263,7 @@ def has_cards() -> bool:
     if not DB_PATH.exists():
         return False
     try:
-        conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+        conn = connect_readonly(DB_PATH)
         try:
             return conn.execute("SELECT 1 FROM cards LIMIT 1").fetchone() is not None
         finally:

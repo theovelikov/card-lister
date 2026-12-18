@@ -15,7 +15,7 @@ import httpx
 
 from app.models.card import EbayExportSettings, EbayListingItem
 from app.services.condition_resolution import is_managed_sku
-from app.services.ebay_auth import get_user_token
+from app.services.ebay_auth import get_user_token, sign_in_required
 from app.services.ebay_constants import (
     base_url as _base_url,
 )
@@ -681,7 +681,7 @@ async def bulk_publish(
     """
     token = await get_user_token()
     if not token:
-        raise RuntimeError("Not connected to eBay. Please connect in Settings.")
+        raise sign_in_required()
 
     # Resolve every card's language once, here: the per-card override set in
     # Review beats the batch language, which beats the matched DB row. Everything

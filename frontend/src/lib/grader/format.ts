@@ -1,9 +1,12 @@
 /** Small display helpers shared by the grader components. */
-import { ApiError } from "@/lib/api/client";
 import type { WearLocationKey } from "@/types/grader";
 
 /** 0.734 -> "73%" */
 export const pct = (p: number) => `${Math.round(p * 100)}%`;
+
+export function wearPct(wear: { pass_prob: number; confidence: number }): string {
+  return wear.confidence === 0 ? "—" : pct(wear.pass_prob);
+}
 
 export const usd = (n: number) => `$${n.toFixed(2)}`;
 
@@ -26,14 +29,5 @@ export function locationLabel(location: string): string {
 
 /** FastAPI errors carry `{detail: "..."}`; surface that instead of the raw status line. */
 export function apiErrorMessage(err: unknown): string {
-  if (err instanceof ApiError) {
-    try {
-      const body: unknown = JSON.parse(err.responseBody);
-      if (body && typeof body === "object" && "detail" in body && typeof body.detail === "string") {
-        return body.detail;
-      }
-    } catch {}
-    return err.responseBody || `Request failed (${err.status})`;
-  }
   return err instanceof Error ? err.message : "Something went wrong";
 }

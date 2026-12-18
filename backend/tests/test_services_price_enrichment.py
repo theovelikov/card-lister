@@ -133,6 +133,21 @@ class TestAdjustmentAndFloor:
         result = compute_listing_price(card, settings, condition="NM")
         assert result >= 0.99
 
+    def test_floor_holds_after_a_discount(self):
+        card = _make_card(tcgplayer_price_market=3.67)
+        settings = _make_settings(pricing_rule="market", pricing_adjustment=-2.0, floor_price=3.0)
+        assert compute_listing_price(card, settings, condition="NM") == 3.00
+
+    def test_floor_holds_after_discount_and_99_rounding(self):
+        card = _make_card(tcgplayer_price_market=3.67)
+        settings = _make_settings(pricing_rule="market", pricing_adjustment=-2.0, floor_price=3.0, round_to_99=True)
+        assert compute_listing_price(card, settings, condition="NM") == 3.99
+
+    def test_floor_holds_after_condition_multiplier(self):
+        card = _make_card(tcgplayer_price_market=4.00)
+        settings = _make_settings(pricing_rule="market", pricing_adjustment=0.0, floor_price=3.0)
+        assert compute_listing_price(card, settings, condition="DMG") == 3.00
+
     def test_no_price_data_returns_none(self):
         card = _make_card(
             tcgplayer_price_market=None,

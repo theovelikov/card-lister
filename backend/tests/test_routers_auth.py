@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from app.services.ebay_auth import EbaySignInRequired
+
 # Shared mock status dict reused across tests.
 _CONNECTED_STATUS = {
     "connected": True,
@@ -132,7 +134,7 @@ def test_exchange_code_empty_string_400(app_client):
 
 
 def test_status_returns_auth_dict(app_client):
-    with patch("app.routers.auth.get_auth_status", return_value=_CONNECTED_STATUS):
+    with patch("app.routers.auth.check_auth_status", new_callable=AsyncMock, return_value=_CONNECTED_STATUS):
         resp = app_client.get("/api/auth/ebay/status")
 
     assert resp.status_code == 200
@@ -269,3 +271,65 @@ def test_policies_refresh_success(app_client):
 
     assert resp.status_code == 200
     assert resp.json() == refreshed
+
+
+def test_set_mode_refuses_sandbox_outside_developer_mode(app_client):
+    mock_save_mode = MagicMock()
+    with (
+        patch("app.routers.auth.sandbox_allowed", return_value=False),
+        patch("app.routers.auth.save_ebay_mode", mock_save_mode),
+    ):
+        resp = app_client.post("/api/auth/ebay/set-mode", json={"use_sandbox": True})
+
+    assert resp.status_code == 400
+    assert "Developer mode" in resp.json()["detail"]
+    mock_save_mode.assert_not_called()
+
+
+def test_set_mode_allows_production_outside_developer_mode(app_client):
+    with (
+        patch("app.routers.auth.sandbox_allowed", return_value=False),
+        patch("app.routers.auth.settings", MagicMock()),
+        patch("app.routers.auth.save_ebay_mode") as mock_save_mode,
+        patch("app.routers.auth.get_auth_status", return_value=_DISCONNECTED_STATUS),
+    ):
+        resp = app_client.post("/api/auth/ebay/set-mode", json={"use_sandbox": False})
+
+    assert resp.status_code == 200
+    mock_save_mode.assert_called_once_with(False)
+
+
+def test_default_location_needs_a_zip(app_client):
+    with patch("app.services.ebay_account.item_location", return_value=("Springfield, IL", "")):
+        resp = app_client.post("/api/auth/ebay/locations/default", json={"item_location": "Springfield, IL"})
+
+    assert resp.status_code == 400
+    assert "ZIP" in resp.json()["detail"]
+
+
+def test_default_location_returns_the_new_key(app_client):
+    created = {"inventory_locations": [{"id": "cardlister-default"}], "merchant_location_key": "cardlister-default"}
+    with patch("app.routers.auth.create_default_location", new_callable=AsyncMock, return_value=created) as create:
+        resp = app_client.post(
+            "/api/auth/ebay/locations/default",
+            json={"item_location": "Springfield, IL", "item_postal_code": "62701"},
+        )
+
+    assert resp.status_code == 200
+    assert resp.json()["merchant_location_key"] == "cardlister-default"
+    create.assert_awaited_once_with("Springfield, IL", "62701")
+
+
+def test_default_location_when_signed_out_asks_to_sign_in(app_client):
+    with (
+        patch("app.services.ebay_account.item_location", return_value=("", "62701")),
+        patch(
+            "app.services.ebay_account.require_user_token",
+            new_callable=AsyncMock,
+            side_effect=EbaySignInRequired("Sign in to eBay again"),
+        ),
+    ):
+        resp = app_client.post("/api/auth/ebay/locations/default", json={"item_postal_code": "62701"})
+
+    assert resp.status_code == 401
+    assert resp.json()["reason"] == "ebay_sign_in_required"

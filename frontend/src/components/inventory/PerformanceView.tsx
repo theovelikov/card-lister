@@ -1,3 +1,4 @@
+import { useAppInfo } from "@/hooks/useAppInfo";
 import { useMarketing } from "@/hooks/useMarketing";
 import { usePerformance, type RangeDays, type SegmentDim } from "@/hooks/usePerformance";
 import { usePersistentState } from "@/hooks/usePersistentState";
@@ -52,6 +53,7 @@ const SEGMENT_DIMS: { key: SegmentDim; label: string }[] = [
 
 export function PerformanceView({ visible }: { visible?: boolean }) {
   const h = usePerformance(visible);
+  const { devMode } = useAppInfo();
   const [subTab, setSubTab] = usePersistentState<SubTab>("performance-subtab", "overview");
   const m = useMarketing(!!visible && subTab === "insights", h.showToast, h.handleRefresh);
   const cov = useSetCoverage(!!visible && subTab === "coverage");
@@ -308,7 +310,7 @@ export function PerformanceView({ visible }: { visible?: boolean }) {
                           <BestTimeHeatmap grid={d.best_time?.grid ?? []} />
                         </ChartCard>
                       </div>
-                      <SalesSlumpGuide wow={d.wow} funnel={view.funnel} relist={d.relist_check} />
+                      {devMode && <SalesSlumpGuide wow={d.wow} funnel={view.funnel} relist={d.relist_check} />}
                     </div>
                   )
                 ) : subTab === "insights" ? (

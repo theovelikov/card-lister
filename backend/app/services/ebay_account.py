@@ -15,7 +15,7 @@ import httpx
 
 from app.config import settings
 from app.services.cache_store import JsonCacheFile
-from app.services.ebay_auth import get_user_token
+from app.services.ebay_auth import get_user_token, require_user_token
 from app.services.ebay_constants import (
     MARKETPLACE_ID,
 )
@@ -24,6 +24,12 @@ from app.services.ebay_constants import (
 )
 from app.services.ebay_constants import (
     headers as _headers,
+)
+from app.services.listing_location import ListingSetupError, item_location
+
+DEFAULT_LOCATION_KEY = "cardlister-default"
+LOCATION_ZIP_MISSING = (
+    "Add your ZIP code under Settings → Listings → Item location first, then create the eBay location again."
 )
 
 
@@ -152,3 +158,42 @@ async def refresh_policies() -> dict:
 def clear_policies() -> None:
     """Remove persisted policies (e.g. on disconnect)."""
     _policies_file().delete()
+
+
+def _location_address(city_state: str, postal_code: str) -> dict[str, str]:
+    address = {"postalCode": postal_code, "country": "US"}
+    city, _, state = city_state.partition(",")
+    if city.strip():
+        address["city"] = city.strip()
+    if state.strip():
+        address["stateOrProvince"] = state.strip()
+    return address
+
+
+def _ebay_error(resp: httpx.Response) -> str:
+    try:
+        errors = resp.json().get("errors") or []
+        message = errors[0].get("longMessage") or errors[0].get("message")
+    except (ValueError, AttributeError, IndexError):
+        message = ""
+    return message or f"eBay answered {resp.status_code}"
+
+
+async def create_default_location(city_state: str, postal_code: str) -> dict:
+    city_state, postal_code = await asyncio.to_thread(item_location, city_state, postal_code)
+    if not postal_code:
+        raise ListingSetupError(LOCATION_ZIP_MISSING)
+    token = await require_user_token()
+    body = {
+        "location": {"address": _location_address(city_state, postal_code)},
+        "locationTypes": ["WAREHOUSE"],
+        "merchantLocationStatus": "ENABLED",
+        "name": "Card Lister",
+    }
+    url = f"{_base_url()}/sell/inventory/v1/location/{DEFAULT_LOCATION_KEY}"
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(url, headers=_headers(token), json=body, timeout=15.0)
+    if resp.status_code not in (200, 201, 204, 409):
+        raise RuntimeError(f"eBay could not create your inventory location: {_ebay_error(resp)}")
+    policies = await refresh_policies()
+    return {**policies, "merchant_location_key": DEFAULT_LOCATION_KEY}

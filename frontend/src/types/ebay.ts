@@ -128,6 +128,8 @@ export interface EbayAuthStatus {
   has_refresh_token?: boolean;
   refresh_token_expires_at?: string;
   refresh_token_expires_in_seconds?: number;
+  needs_sign_in?: boolean;
+  message?: string;
   sandbox: boolean;
 }
 
@@ -144,5 +146,16 @@ export const DEFAULT_SETTINGS: EbayExportSettings = {
   pricing_adjustment: 0,
   floor_price: 0.99,
   round_to_99: true,
-  title_template: "Pokemon {name} {card_number} {set_name} {rarity} {finish} {condition} TCG",
+  title_template: "{brand} {name} {card_number} {set_name} {rarity} {finish} {condition} TCG",
 };
+
+const LEGACY_DEFAULT_TITLE_TEMPLATE = "Pokemon {name} {card_number} {set_name} {rarity} {finish} {condition} TCG";
+
+export function withSettingsDefaults(saved: Partial<EbayExportSettings>): EbayExportSettings {
+  const settings = { ...DEFAULT_SETTINGS, ...saved };
+  if (settings.title_template === LEGACY_DEFAULT_TITLE_TEMPLATE) {
+    settings.title_template = DEFAULT_SETTINGS.title_template;
+  }
+  settings.title_template = settings.title_template.replace(/\{number\}/g, "{card_number}");
+  return settings;
+}

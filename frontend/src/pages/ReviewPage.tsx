@@ -37,6 +37,7 @@ import {
   isServerHostedScan,
   rotateStoredPreview,
   serializeCards,
+  skipPendingCards,
   startIngest,
   storeCardFullPreview,
   swapCardSides,
@@ -127,6 +128,15 @@ export default function ReviewPage() {
       setIsResumingIngest(false);
     }
   }, [sessionId, isResumingIngest]);
+  const skipPending = useCallback(
+    async (cardIds: string[]) => {
+      if (!sessionId) return;
+      await skipPendingCards(sessionId, cardIds);
+      const removed = cardIds.length > 0 ? cardIds : pendingCards.map((c) => c.id);
+      for (const id of removed) dispatch({ type: "REMOVE_CARD", id });
+    },
+    [sessionId, pendingCards, dispatch]
+  );
   // "No cards to review" would be wrong (and its "Go to Upload" button
   // misleading) while the server is still working through the drop.
 
@@ -301,6 +311,8 @@ export default function ReviewPage() {
     exportingPlatform,
     exportError,
     setExportError,
+    exportNotice,
+    setExportNotice,
     ebayConnected,
     isPublishing,
     publishingCardIds,
@@ -739,7 +751,7 @@ export default function ReviewPage() {
               onRename={renameActiveSession}
               prevId={prevSessionId}
               nextId={nextSessionId}
-              onNavigateSession={(id) => navigate(`/review/${id}`)}
+              onNavigateSession={(id) => navigate(`/review/${encodeURIComponent(id)}`)}
               identifiedCount={identifiedCards.length}
               needsReviewCount={needsReviewCount}
               cardBackCount={cardBackCount}
@@ -757,7 +769,7 @@ export default function ReviewPage() {
               onDownloadCsv={handleCsvDownload}
               onPublish={handleEbayPublish}
               onUseCatalogImagesChange={setUseCatalogImages}
-              onNavigateSettings={() => navigate("/settings")}
+              onNavigateSettings={() => navigate(ebayConnected === false ? "/settings/ebay" : "/settings/policies")}
               tableSearch={tableSearch}
               setTableSearch={setTableSearch}
               filterReview={filterReview}
@@ -793,7 +805,7 @@ export default function ReviewPage() {
               wearCount={wearCount}
               cards={state.cards}
               dispatch={dispatch}
-              onNavigateSession={(id) => navigate(`/review/${id}`)}
+              onNavigateSession={(id) => navigate(`/review/${encodeURIComponent(id)}`)}
             />
           </div>
 
@@ -817,6 +829,7 @@ export default function ReviewPage() {
                 isPublishing={isPublishing}
                 ebayConnected={ebayConnected}
                 exportError={exportError}
+                exportNotice={exportNotice}
                 publishSummary={publishSummary}
                 imageUploadErrors={imageUploadErrors}
                 settings={state.settings}
@@ -827,11 +840,12 @@ export default function ReviewPage() {
                 onPublish={handleEbayPublish}
                 onUseCatalogImagesChange={setUseCatalogImages}
                 onDismissError={() => setExportError(null)}
+                onDismissNotice={() => setExportNotice(null)}
                 onDismissSummary={() => setPublishSummary(null)}
                 onDismissImageErrors={() => setImageUploadErrors([])}
                 onDismissCardkingdomQueued={dismissCardkingdomQueued}
                 onOpenCardkingdomQueue={() => navigate("/cardkingdom")}
-                onNavigateSettings={() => navigate("/settings")}
+                onNavigateSettings={() => navigate(ebayConnected === false ? "/settings/ebay" : "/settings/policies")}
               />
             </div>
           )}
@@ -896,6 +910,7 @@ export default function ReviewPage() {
               isIngesting={isIngesting}
               onResume={resumeIngest}
               isResuming={isResumingIngest}
+              onSkip={skipPending}
             />
           )}
 
@@ -994,6 +1009,7 @@ export default function ReviewPage() {
             onRetried={() => {
               if (state.activeSessionId) loadSessionById(state.activeSessionId);
             }}
+            onRemove={isIngesting ? undefined : (id) => dispatch({ type: "REMOVE_CARD", id })}
           />
         </div>
       </div>

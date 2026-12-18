@@ -1,10 +1,13 @@
+import { useAppInfo } from "@/hooks/useAppInfo";
 import { useAuth } from "@/hooks/useAuth";
+import { IS_LOCAL_DEV } from "@/lib/mode";
 import { LogOut, User } from "lucide-react";
 
 export function UserSection({ collapsed }: { collapsed?: boolean }) {
   const { user, signOut } = useAuth();
+  const { devMode } = useAppInfo();
 
-  if (!user) return null;
+  if (!user || (IS_LOCAL_DEV && !devMode)) return null;
 
   return (
     <button

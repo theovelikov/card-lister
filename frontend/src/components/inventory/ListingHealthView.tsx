@@ -71,15 +71,10 @@ export function ListingHealthView({ visible }: { visible?: boolean }) {
       .catch(() => setAuditCount(0));
   }, []);
 
-  const visibleSubTabs = modeSubTabs.filter((t) => {
-    if (t.key === "aspect-audit") return auditCount === null || auditCount > 0;
-    return true;
-  });
-
   return (
     <>
       <div className="mb-4 flex gap-1">
-        {visibleSubTabs.map(({ key, label }) => (
+        {modeSubTabs.map(({ key, label }) => (
           <button
             key={key}
             onClick={() => setSubTab(key)}

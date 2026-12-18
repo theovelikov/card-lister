@@ -17,10 +17,12 @@ Architecture
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
 import shutil
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -33,7 +35,7 @@ from PIL import Image
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
-from app.config import DATA_DIR
+from app.config import DATA_DIR, DESKTOP
 from app.db import watcher_db
 from app.services import finish_estimation
 from app.services.condition_estimation import estimate_condition, estimation_enabled
@@ -107,6 +109,34 @@ def stop_watcher(slot: int) -> None:
 def stop_all_watchers() -> None:
     for slot in range(NUM_WATCHER_SLOTS):
         stop_watcher(slot)
+
+
+_SLUG_UNSAFE = re.compile(r"[^\w.-]+")
+_URL_UNSAFE = re.compile(r"[#?%\\]")
+
+
+def _legacy_folder_key(subfolder: str) -> str:
+    return subfolder.lower().replace(" ", "-")
+
+
+def watcher_folder_slug(subfolder: str) -> str:
+    legacy = _legacy_folder_key(subfolder)
+    slug = re.sub(r"-{2,}", "-", _SLUG_UNSAFE.sub("-", legacy)).strip("-.")
+    if slug == legacy:
+        return slug
+    digest = hashlib.sha1(subfolder.encode()).hexdigest()[:6]
+    return f"{slug}-{digest}" if slug else digest
+
+
+def url_safe_name(name: str) -> str:
+    return _URL_UNSAFE.sub("_", name)
+
+
+def _permission_hint() -> str:
+    if sys.platform != "darwin":
+        return "Check that your user account can open this folder."
+    app = "Card Lister" if DESKTOP else "the terminal/Python"
+    return f"Grant {app} Files and Folders access to this folder in macOS System Settings."
 
 
 _DEFAULT_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".tiff", ".tif", ".bmp", ".heic", ".heif"})
@@ -205,7 +235,8 @@ class ScanWatcher:
     ):
         self._slot = slot
         self._prefix = f"w{slot}"
-        self._watch_dir = Path(watch_dir)
+        self._configured_dir = Path(watch_dir)
+        self._watch_dir = self._configured_dir.expanduser().resolve()
         self._debounce_seconds = debounce_seconds
         self._mode = mode
         self._language = language
@@ -237,8 +268,7 @@ class ScanWatcher:
                 pass
         except PermissionError as exc:
             raise PermissionError(
-                f"Cannot read watcher directory '{self._watch_dir}'. Grant the terminal/Python "
-                "Files and Folders access to Documents in macOS System Settings."
+                f"Cannot read watcher directory '{self._configured_dir}'. {_permission_hint()}"
             ) from exc
         handler = _ScanEventHandler(self)
         self._observer = Observer()
@@ -274,7 +304,7 @@ class ScanWatcher:
         return {
             "slot": self._slot,
             "running": self.is_running(),
-            "watch_directory": str(self._watch_dir),
+            "watch_directory": str(self._configured_dir),
             "mode": self._mode,
             "language": self._language,
             "game": self._game,
@@ -444,7 +474,7 @@ class ScanWatcher:
                 subfolder,
                 len(new_files),
             )
-            session_id = f"watcher-{self._prefix}-{subfolder.lower().replace(' ', '-')}"
+            session_id = self._session_id(subfolder)
             for f in new_files:
                 try:
                     fhash = watcher_db.file_hash(f)
@@ -490,13 +520,13 @@ class ScanWatcher:
         now = datetime.now(UTC).isoformat()
         # Deterministic ID per subfolder — all cards from the same subfolder
         # merge into one session via upsert instead of creating duplicates.
-        session_id = f"watcher-{self._prefix}-{subfolder.lower().replace(' ', '-')}"
+        session_id = self._session_id(subfolder)
 
         # Preserve the unenhanced scans for estimator retraining.  Preview
         # images under uploads/ are normalized for display and therefore are
         # not suitable model inputs.  The cache name deliberately mirrors the
         # deterministic watcher session id consumed by estimator_training.
-        training_raw_dir = DATA_DIR / "raw_cache" / f"{subfolder.lower().replace(' ', '-')}-raw"
+        training_raw_dir = DATA_DIR / "raw_cache" / f"{session_id.removeprefix(f'watcher-{self._prefix}-')}-raw"
         training_raw_dir.mkdir(parents=True, exist_ok=True)
 
         # Load existing session data if it exists (to merge cards)
@@ -523,7 +553,8 @@ class ScanWatcher:
         position_offset = next_offset(existing_cards, subfolder)
 
         # Ensure upload directory exists for preview images
-        uploads_dir = DATA_DIR / "uploads" / "watcher" / self._prefix / subfolder
+        uploads_folder = watcher_folder_slug(subfolder) if _URL_UNSAFE.search(subfolder) else subfolder
+        uploads_dir = DATA_DIR / "uploads" / "watcher" / self._prefix / uploads_folder
         uploads_dir.mkdir(parents=True, exist_ok=True)
 
         cards: list[dict] = [None] * len(pairs)  # type: ignore[list-item]
@@ -548,17 +579,20 @@ class ScanWatcher:
             card_slot: dict[str, Any] | None = None
 
             # Convert HEIC to JPEG upfront so previews render and PIL can open
-            front_path = convert_heic_to_jpeg(front_path)
+            front_path = convert_heic_to_jpeg(front_path, training_raw_dir)
             if back_path:
-                back_path = convert_heic_to_jpeg(back_path)
+                back_path = convert_heic_to_jpeg(back_path, training_raw_dir)
 
             # Archive after HEIC conversion so the cached basename matches the
             # preview URL stored on the card and remains readable by Pillow.
             for raw_path in (front_path, back_path):
                 if raw_path is None:
                     continue
+                cached = training_raw_dir / url_safe_name(raw_path.name)
+                if cached == raw_path:
+                    continue
                 try:
-                    shutil.copy2(raw_path, training_raw_dir / raw_path.name)
+                    shutil.copy2(raw_path, cached)
                 except OSError:
                     # A cache failure must not prevent identification, but make
                     # the missing training data visible in server logs.
@@ -573,7 +607,7 @@ class ScanWatcher:
                 front_img = None
 
             # Copy images to uploads for preview serving (with auto-enhancement)
-            front_dest = uploads_dir / front_path.name
+            front_dest = uploads_dir / url_safe_name(front_path.name)
             if front_img is not None:
                 save_enhanced_preview_from_image(front_img, front_path, front_dest)
             elif not save_enhanced_preview(front_path, front_dest):
@@ -581,7 +615,7 @@ class ScanWatcher:
                 with id_lock:
                     undecodable.add(i)
                 return
-            front_preview = f"/uploads/watcher/{self._prefix}/{subfolder}/{front_path.name}"
+            front_preview = f"/uploads/watcher/{self._prefix}/{uploads_folder}/{front_dest.name}"
 
             # Decode the back once and share it between the enhanced preview
             # and condition estimation (which must see the RAW scan, not the
@@ -593,11 +627,11 @@ class ScanWatcher:
                     back_img, _ = orient_scan(Image.open(back_path), side="back")
                 except Exception:
                     back_img = None
-                back_dest = uploads_dir / back_path.name
+                back_dest = uploads_dir / url_safe_name(back_path.name)
                 if back_img is not None:
                     save_enhanced_preview_from_image(back_img, back_path, back_dest)
                 if back_img is not None or save_enhanced_preview(back_path, back_dest):
-                    back_preview = f"/uploads/watcher/{self._prefix}/{subfolder}/{back_path.name}"
+                    back_preview = f"/uploads/watcher/{self._prefix}/{uploads_folder}/{back_dest.name}"
 
             def _attempt() -> dict:
                 image = front_img if front_img is not None else Image.open(front_path).convert("RGB")
@@ -914,6 +948,23 @@ class ScanWatcher:
             pairs.append((front, back))
             i += 2
         return pairs
+
+    def _session_id(self, subfolder: str) -> str:
+        legacy = _legacy_folder_key(subfolder)
+        slug = watcher_folder_slug(subfolder)
+        if slug != legacy:
+            from app.db.session_store_db import _get_conn, _init_sqlite
+
+            legacy_id = f"watcher-{self._prefix}-{legacy}"
+            _init_sqlite()
+            conn = _get_conn()
+            try:
+                exists = conn.execute("SELECT 1 FROM session_store WHERE id = ?", (legacy_id,)).fetchone()
+            finally:
+                conn.close()
+            if exists:
+                return legacy_id
+        return f"watcher-{self._prefix}-{slug}"
 
     def _resolve_duplicate_names(self, subfolder: str, files: list[Path]) -> list[Path]:
         """Rename files whose path is already recorded but with different content (scanner numbering reset)."""

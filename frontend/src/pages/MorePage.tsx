@@ -126,6 +126,7 @@ const SECTIONS: MoreSection[] = [
         label: "Notifications",
         hint: "Alerts and device push settings",
         badge: "notifications",
+        devOnly: true,
       },
       { to: "/settings", icon: Settings, label: "Settings", hint: "Listing defaults, pricing, policies" },
     ],
@@ -134,8 +135,8 @@ const SECTIONS: MoreSection[] = [
 
 export default function MorePage() {
   const { hasActiveBlocker, requestNavigation } = useNavigationGuard();
-  const notificationCount = useNotificationCount();
   const { devMode } = useAppInfo();
+  const notificationCount = useNotificationCount(devMode);
   const sections = SECTIONS.map((section) => ({ ...section, items: visibleForMode(section.items, devMode) })).filter(
     (section) => section.items.length > 0
   );

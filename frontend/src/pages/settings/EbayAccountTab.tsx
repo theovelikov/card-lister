@@ -115,8 +115,9 @@ function DeveloperKeysSection({ onSaved }: { onSaved: () => void }) {
 }
 
 export default function EbayAccountTab() {
-  const { legacy, info, loaded, refresh } = useAppInfo();
+  const { legacy, info, loaded, refresh, devMode } = useAppInfo();
   const brokerMode = !legacy && info.ebay.mode === "broker";
+  const appInfoConnected = info.ebay.connected;
   const [searchParams] = useSearchParams();
   const returnedError = searchParams.get("ebay_error");
   const returnedConnected = searchParams.get("ebay_connected") === "true";
@@ -129,6 +130,8 @@ export default function EbayAccountTab() {
     has_refresh_token?: boolean;
     refresh_token_expires_at?: string;
     refresh_token_expires_in_seconds?: number;
+    needs_sign_in?: boolean;
+    message?: string;
     sandbox: boolean;
   } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -157,6 +160,14 @@ export default function EbayAccountTab() {
   useEffect(() => {
     fetchStatus();
   }, [fetchStatus]);
+
+  const statusConnected = status?.connected;
+  useEffect(() => {
+    if (legacy || statusConnected === undefined || statusConnected === appInfoConnected) return;
+    void refresh();
+  }, [legacy, statusConnected, appInfoConnected, refresh]);
+
+  const showSandboxSwitch = devMode || !!status?.sandbox;
 
   const handleKeysSaved = () => {
     void Promise.all([refresh(), fetchStatus()]);
@@ -259,6 +270,15 @@ export default function EbayAccountTab() {
         </div>
       )}
 
+      {status?.needs_sign_in && (
+        <div
+          role="alert"
+          className="rounded-lg border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-700 dark:border-yellow-900/50 dark:bg-yellow-950/20 dark:text-yellow-400"
+        >
+          {status.message ?? "Your eBay sign-in has expired. Sign in to eBay again below."}
+        </div>
+      )}
+
       {!legacy && !brokerMode && <DeveloperKeysSection onSaved={handleKeysSaved} />}
 
       {!brokerMode && (
@@ -272,33 +292,35 @@ export default function EbayAccountTab() {
                   : "Production — your real eBay store."}
               </p>
             </div>
-            <div className="flex items-center gap-3">
-              <span
-                className={`text-xs font-medium ${status?.sandbox ? "text-content-faint" : "text-content-secondary"}`}
-              >
-                Production
-              </span>
-              <button
-                role="switch"
-                aria-checked={status?.sandbox ?? true}
-                disabled={switchingMode}
-                onClick={handleModeToggle}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-all duration-200 disabled:opacity-50 ${
-                  status?.sandbox ? "bg-yellow-500 dark:bg-yellow-600" : "bg-green-500 dark:bg-green-600"
-                }`}
-              >
+            {showSandboxSwitch && (
+              <div className="flex items-center gap-3">
                 <span
-                  className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
-                    status?.sandbox ? "translate-x-[22px]" : "translate-x-[3px]"
+                  className={`text-xs font-medium ${status?.sandbox ? "text-content-faint" : "text-content-secondary"}`}
+                >
+                  Production
+                </span>
+                <button
+                  role="switch"
+                  aria-checked={status?.sandbox ?? true}
+                  disabled={switchingMode}
+                  onClick={handleModeToggle}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-all duration-200 disabled:opacity-50 ${
+                    status?.sandbox ? "bg-yellow-500 dark:bg-yellow-600" : "bg-green-500 dark:bg-green-600"
                   }`}
-                />
-              </button>
-              <span
-                className={`text-xs font-medium ${status?.sandbox ? "text-yellow-600 dark:text-yellow-400" : "text-content-faint"}`}
-              >
-                Sandbox
-              </span>
-            </div>
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                      status?.sandbox ? "translate-x-[22px]" : "translate-x-[3px]"
+                    }`}
+                  />
+                </button>
+                <span
+                  className={`text-xs font-medium ${status?.sandbox ? "text-yellow-600 dark:text-yellow-400" : "text-content-faint"}`}
+                >
+                  Sandbox
+                </span>
+              </div>
+            )}
           </div>
         </div>
       )}

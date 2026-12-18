@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from app.config import DATA_DIR
+from app.db.base import connect_readonly
 from app.infrastructure.atomic_file import atomic_write_text
 
 logger = logging.getLogger(__name__)
@@ -28,7 +29,7 @@ def _has_inventory_rows(path: Path) -> bool:
     if not path.exists():
         return False
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        conn = connect_readonly(path)
         try:
             return conn.execute("SELECT 1 FROM inventory LIMIT 1").fetchone() is not None
         finally:

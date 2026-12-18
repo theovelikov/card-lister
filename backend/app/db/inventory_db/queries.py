@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 
+from app.db.base import distinct_locations, term_filters
+
 from .connection import get_inventory_db
 
 
@@ -358,38 +360,30 @@ def search_listings_by_card(
 def search_inventory(query: str, limit: int = 40, available_only: bool = True) -> list[dict]:
     """Free-text lookup over held cards, grouped one row per listing.
 
-    Built for the phone's Lookup screen. The desktop equivalent downloads the
-    whole inventory (~7.6 MB) and filters it in the browser, which is not a
-    thing to do over cellular for a one-card question. Every term has to match
-    somewhere in the card's name/set/number/title/location, so "char base 4"
-    and "box7-22" both narrow the way you'd expect.
+    Built for the phone's Lookup screen. Every term has to match somewhere in
+    the card's name/set/number/title/location, so "char base 4" and "box7-22"
+    both narrow the way you'd expect. Cards with no eBay listing are grouped by
+    their identity instead, so stock that was never listed is still found.
     """
-    terms = [t for t in query.split() if t]
-    if not terms:
+    where, params = term_filters(query, ["card_name", "set_name", "card_number", "title", "storage_location"])
+    if not where:
         return []
-
-    where = ["ebay_item_id IS NOT NULL", "ebay_item_id != ''"]
-    params: list[str] = []
     if available_only:
         where.append("status = 'available'")
-    for term in terms[:6]:
-        where.append(
-            "(card_name LIKE ? COLLATE NOCASE OR set_name LIKE ? COLLATE NOCASE "
-            "OR card_number LIKE ? COLLATE NOCASE OR title LIKE ? COLLATE NOCASE "
-            "OR storage_location LIKE ? COLLATE NOCASE)"
-        )
-        params.extend([f"%{term}%"] * 5)
 
     with get_inventory_db() as conn:
         rows = conn.execute(
-            "SELECT ebay_item_id, "
+            "SELECT COALESCE(NULLIF(ebay_item_id, ''), 'card:' || IFNULL(card_name, '') || '|' "
+            "  || IFNULL(set_name, '') || '|' || IFNULL(card_number, '') || '|' || IFNULL(condition, '') "
+            "  || '|' || IFNULL(finish, '') || '|' || IFNULL(title, '')) AS key, "
+            "  IFNULL(MAX(ebay_item_id), '') AS ebay_item_id, "
             "  MAX(title) AS title, MAX(card_name) AS card_name, MAX(set_name) AS set_name, "
             "  MAX(card_number) AS card_number, MAX(condition) AS condition, MAX(finish) AS finish, "
             "  COUNT(*) AS available_count, "
             "  GROUP_CONCAT(storage_location, '|') AS storage_locations "
             "FROM inventory "
             f"WHERE {' AND '.join(where)} "
-            "GROUP BY ebay_item_id "
+            "GROUP BY key "
             "ORDER BY card_name COLLATE NOCASE "
             "LIMIT ?",
             (*params, limit),
@@ -398,14 +392,8 @@ def search_inventory(query: str, limit: int = 40, available_only: bool = True) -
     results = []
     for r in rows:
         row = dict(r)
-        raw = row.pop("storage_locations", "") or ""
-        # Distinct, order-preserving — a listing with four copies in one box
-        # should read "Box7-22", not "Box7-22, Box7-22, Box7-22, Box7-22".
-        seen: dict[str, None] = {}
-        for loc in raw.split("|"):
-            if loc:
-                seen.setdefault(loc, None)
-        row["storage_locations"] = list(seen)
+        row["storage_locations"] = distinct_locations(row["storage_locations"])
+        row["channel"] = "ebay"
         results.append(row)
     return results
 

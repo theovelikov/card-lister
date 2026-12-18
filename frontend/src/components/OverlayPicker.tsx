@@ -1,3 +1,4 @@
+import { useAppInfo } from "@/hooks/useAppInfo";
 import { POKEMON_OVERLAYS, useBackgroundOverlay } from "@/hooks/useBackgroundOverlay";
 import { ImageIcon, X } from "lucide-react";
 import { useMemo } from "react";
@@ -5,6 +6,8 @@ import { DropdownPicker } from "./DropdownPicker";
 
 export function OverlayPicker() {
   const { overlayId, setOverlay } = useBackgroundOverlay();
+  const { devMode } = useAppInfo();
+  const emptyLabel = devMode ? "None" : "Background";
 
   const items = useMemo(
     () =>
@@ -22,7 +25,7 @@ export function OverlayPicker() {
       selectedId={overlayId}
       onSelect={setOverlay}
       triggerIcon={<ImageIcon size={16} className="text-content-muted" />}
-      triggerLabel={overlayId ? (POKEMON_OVERLAYS.find((p) => p.id === overlayId)?.name ?? "None") : "None"}
+      triggerLabel={POKEMON_OVERLAYS.find((p) => p.id === overlayId)?.name ?? emptyLabel}
       title="Background overlay"
       width="w-72"
       defaultOption={{ label: "None", icon: <X size={16} className="flex-shrink-0" /> }}

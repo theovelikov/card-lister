@@ -128,7 +128,7 @@ export default function LookupPage() {
       {!loading && results && results.length > 0 && (
         <ul className="space-y-2 pb-4">
           {results.map((r) => (
-            <ResultCard key={r.ebay_item_id} result={r} />
+            <ResultCard key={r.key} result={r} />
           ))}
         </ul>
       )}
@@ -184,7 +184,10 @@ function ResultCard({ result }: { result: InventorySearchResult }) {
         <span className="font-mono text-sm font-semibold text-content-primary">
           {result.price != null ? `$${result.price.toFixed(2)}` : "—"}
         </span>
-        {result.listed ? (
+        {result.channel === "tcgplayer" && (
+          <span className="pb-2 text-[10px] font-medium uppercase text-content-muted">TCGplayer</span>
+        )}
+        {result.channel === "ebay" && result.listed && (
           <a
             href={`https://www.ebay.com/itm/${result.ebay_item_id}`}
             target="_blank"
@@ -194,7 +197,8 @@ function ResultCard({ result }: { result: InventorySearchResult }) {
           >
             <ExternalLink size={16} />
           </a>
-        ) : (
+        )}
+        {result.channel === "ebay" && !result.listed && (
           <span className="pb-2 text-[10px] font-medium uppercase text-content-faint">Not listed</span>
         )}
       </div>

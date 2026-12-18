@@ -40,18 +40,20 @@ function countPullCards(orders: Order[]): number {
 // ---------------------------------------------------------------------------
 
 export function OrdersView({ visible = true }: { visible?: boolean }) {
-  const ebayConnected = useAppInfo().info.ebay.connected;
+  const { info, loaded } = useAppInfo();
+  const ebayConnected = info.ebay.connected;
+  const ordersEnabled = loaded && ebayConnected;
   const { toast, showToast } = useToast();
 
-  const { orders, syncInfo, loading, refreshing, loadOrders } = useOrdersCache(showToast);
+  const { orders, syncInfo, loading, refreshing, loadOrders } = useOrdersCache(showToast, ordersEnabled);
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("AWAITING_SHIPMENT");
   const [customerSearch, setCustomerSearch] = useState("");
   const [printPanel, setPrintPanel] = useState<{ html: string; title: string; subtitle: string } | null>(null);
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    loadOrders();
-  }, [loadOrders]);
+    if (ordersEnabled) loadOrders();
+  }, [ordersEnabled, loadOrders]);
 
   // Reload (cheap, cache-backed stale-while-revalidate) when re-entering the
   // tab, so new orders show up without a manual Refresh click.
@@ -201,18 +203,19 @@ export function OrdersView({ visible = true }: { visible?: boolean }) {
             ? "Orders from the last 30 days will appear here."
             : "Connect your eBay account and your orders from the last 30 days will appear here."}
         </p>
-        {!ebayConnected && (
+        {ebayConnected ? (
+          <RefreshButton
+            onClick={() => loadOrders(true)}
+            loading={refreshing}
+            variant="secondary"
+            size="sm"
+            className="mt-4"
+          />
+        ) : (
           <Link to="/settings/ebay" className="btn-secondary mt-4">
             Connect eBay
           </Link>
         )}
-        <RefreshButton
-          onClick={() => loadOrders(true)}
-          loading={refreshing}
-          variant="secondary"
-          size="sm"
-          className="mt-4"
-        />
         <Toast toast={toast} />
       </div>
     );

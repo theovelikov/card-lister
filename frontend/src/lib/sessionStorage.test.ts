@@ -115,6 +115,20 @@ describe("Session persistence (IndexedDB)", () => {
     expect(retrieved!.createdAt).toBe(session.createdAt);
   });
 
+  it("encodes ids with URL characters from older watcher sessions", async () => {
+    const session = makeSession({ id: "watcher-w0-box-#3" });
+
+    await saveSession(session);
+    const retrieved = await getSession(session.id);
+
+    const urls = vi
+      .mocked(fetch)
+      .mock.calls.map(([input]) => (input instanceof Request ? input.url : input.toString()));
+    expect(urls.some((url) => url.endsWith("/session-store/watcher-w0-box-%233"))).toBe(true);
+    expect(urls.some((url) => url.includes("#"))).toBe(false);
+    expect(retrieved?.id).toBe("watcher-w0-box-#3");
+  });
+
   it("getSession returns undefined for non-existent ID", async () => {
     const result = await getSession("non-existent-id");
     expect(result).toBeUndefined();

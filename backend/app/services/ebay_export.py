@@ -305,7 +305,8 @@ def generate_title(card: Card, finish: str, template: str, condition: str = "", 
 
     # Phase 1: DROP — if over 80 chars, progressively remove low-priority tokens
     if len(title) > 80:
-        for token in _DROP_ORDER:
+        drop_order = [t for t in _DROP_ORDER if not (t == "{brand}" and template.lstrip().startswith("{brand}"))]
+        for token in drop_order:
             if token in template:
                 replacements[token] = ""
                 title = _build(replacements)
@@ -386,6 +387,25 @@ def _storage_note(item: EbayListingItem) -> str:
     return f"<!-- STORAGE: {item.storage.locationLabel} / Slot {item.storage.position} -->"
 
 
+CARDS_WITHOUT_PHOTOS_HEADER = "X-Cards-Without-Photos"
+
+
+def _is_public_url(url: str | None) -> bool:
+    return bool(url) and url.startswith(("https://", "http://"))
+
+
+def public_picture_urls(item: EbayListingItem) -> list[str]:
+    own = [url for url in item.image_urls if _is_public_url(url)]
+    if own:
+        return own
+    catalog = item.card.image_url_large or item.card.image_url_small
+    return [catalog] if _is_public_url(catalog) else []
+
+
+def cards_without_photos(items: list[EbayListingItem]) -> int:
+    return sum(1 for item in items if not public_picture_urls(item))
+
+
 def build_csv_row(
     item: EbayListingItem,
     settings: EbayExportSettings,
@@ -459,7 +479,7 @@ def build_csv_row(
         "C:Series": _aspect("Series"),
         "C:Custom Label": _aspect("Custom Label"),
         "Description": description,
-        "PicURL": "|".join(item.image_urls) if item.image_urls else "",
+        "PicURL": "|".join(public_picture_urls(item)),
         "ShippingType": settings.shipping_type,
         "ShippingService": settings.shipping_service,
         "ShippingServiceCost": f"{settings.shipping_cost:.2f}",

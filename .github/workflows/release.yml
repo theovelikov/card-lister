@@ -156,7 +156,7 @@ jobs:
           (cd assets && sha256sum CardLister-mac-arm64.dmg CardLister-mac-x64.dmg CardLister-win-x64.exe CardLister-linux-x86_64.AppImage > SHA256SUMS.txt)
           cat assets/SHA256SUMS.txt
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --title "Card Lister ${TAG#v}" --generate-notes --verify-tag
+            gh release create "$TAG" --title "Card Lister ${TAG#v}" --generate-notes --verify-tag --latest
           fi
           gh release upload "$TAG" \
             assets/CardLister-mac-arm64.dmg \

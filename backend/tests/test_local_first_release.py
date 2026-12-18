@@ -11,6 +11,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import requests
 import zstandard
 from fastapi.testclient import TestClient
 
@@ -178,7 +179,9 @@ def test_app_boots_without_restock_modules(tmp_path):
     shutil.copytree(BACKEND_DIR / "app", backend / "app", ignore=shutil.ignore_patterns("__pycache__", "*.csv"))
     (backend / "app" / "routers" / "restock.py").unlink(missing_ok=True)
     shutil.rmtree(backend / "app" / "services" / "restock", ignore_errors=True)
-    script = "from app.main import app\nprint(any(getattr(r, 'path', '').startswith('/api/restock') for r in app.routes))\n"
+    script = (
+        "from app.main import app\nprint(any(getattr(r, 'path', '').startswith('/api/restock') for r in app.routes))\n"
+    )
     clean = {k: v for k, v in os.environ.items() if not k.startswith("CARDLISTER_")}
     result = subprocess.run(
         [sys.executable, "-c", script],
@@ -407,6 +410,27 @@ def test_custom_card_db_url_uses_its_own_checksum_file(client, card_db_env, monk
     assert card_db_env["served"]["fetched"] == ["https://mirror.example/cards.db.zst.sha256"]
     card_db_env["served"]["sha"] = "0" * 64
     assert "checksum" in _install_error(client)
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [
+        (
+            requests.ConnectionError("HTTPSConnectionPool(host='github.com', port=443): Max retries exceeded"),
+            "internet",
+        ),
+        (requests.Timeout("Read timed out"), "internet"),
+        (requests.HTTPError(response=type("R", (), {"status_code": 503})()), "error 503"),
+    ],
+)
+def test_card_db_download_failures_read_as_plain_english(client, card_db_env, monkeypatch, failure, expected):
+    def open_stream(url):
+        raise failure
+
+    monkeypatch.setattr(card_db_install, "open_stream", open_stream)
+    error = _install_error(client)
+    assert expected in error
+    assert "HTTPSConnectionPool" not in error and "github.com" not in error
 
 
 def test_card_db_install_rejects_checksum_mismatch(client, card_db_env, monkeypatch):

@@ -41,12 +41,14 @@ export interface BluetoothDeviceLike extends EventTarget {
 export interface BluetoothLike {
   getDevices?: () => Promise<BluetoothDeviceLike[]>;
   requestDevice(options: {
-    filters: { namePrefix: string }[];
+    filters: ({ namePrefix: string } | { services: string[] })[];
     optionalServices: string[];
   }): Promise<BluetoothDeviceLike>;
 }
 
 export class PrinterFault extends Error {}
+
+class IncompatiblePrinter extends Error {}
 
 export type LabelPrinterState =
   | { kind: "unsupported" }
@@ -69,6 +71,9 @@ interface Link {
 
 const CLASSIC_PAIRING_MESSAGE =
   "Your Mac has the label printer paired in System Settings, which Chrome can't use. In System Settings → Bluetooth, click ⓘ next to Y813BT and choose Forget This Device, then connect again.";
+
+export const INCOMPATIBLE_MESSAGE =
+  "That Bluetooth device isn't a label printer Card Lister can drive. It prints to Y813BT-compatible TSPL label printers; pick one of those instead.";
 
 export const EMPTY_CHOOSER_MESSAGE =
   "No label printer was chosen. If the list was empty, check that the printer is on and that Google Chrome is allowed in Bluetooth settings, then quit and reopen Chrome.";
@@ -137,10 +142,13 @@ async function findDevice(interactive: boolean): Promise<BluetoothDeviceLike | n
   if (!api) throw new Error("This browser can't use Bluetooth. Print from Chrome on the Mac.");
   if (device) return device;
   const known = (await api.getDevices?.()) ?? [];
-  const remembered = known.find((candidate) => candidate.name?.startsWith(NAME_PREFIX));
+  const remembered = known.find((candidate) => candidate.name?.startsWith(NAME_PREFIX)) ?? known[0];
   if (remembered) return remembered;
   if (!interactive) return null;
-  return api.requestDevice({ filters: [{ namePrefix: NAME_PREFIX }], optionalServices: [SERVICE] });
+  return api.requestDevice({
+    filters: [{ namePrefix: NAME_PREFIX }, { services: [SERVICE] }],
+    optionalServices: [SERVICE],
+  });
 }
 
 async function openLink(target: BluetoothDeviceLike): Promise<Link> {
@@ -150,11 +158,13 @@ async function openLink(target: BluetoothDeviceLike): Promise<Link> {
     CONNECT_TIMEOUT_MS,
     "The label printer didn't answer. Turn it off and on, then try again."
   );
-  const service = await server.getPrimaryService(SERVICE);
+  const service = await server.getPrimaryService(SERVICE).catch(() => {
+    throw new IncompatiblePrinter(INCOMPATIBLE_MESSAGE);
+  });
   const exact = (await service.getCharacteristics()).filter((c) => CHARACTERISTICS.includes(c.uuid.toLowerCase()));
   const write = exact.find((c) => c.properties.write);
   const notify = exact.find((c) => c.properties.notify || c.properties.indicate);
-  if (!write || !notify || write === notify) throw new Error("This doesn't look like the Y813BT label printer.");
+  if (!write || !notify || write === notify) throw new IncompatiblePrinter(INCOMPATIBLE_MESSAGE);
 
   const opened: Link = { device: target, write, fault: null, waiter: null };
   notify.addEventListener("characteristicvaluechanged", () => {
@@ -191,13 +201,20 @@ export async function connectLabelPrinter(): Promise<void> {
   let failure: string | null;
   try {
     const opened = await ensureLink(true);
-    failure = faultFor(await readStatus(opened));
+    failure = faultFor(await probeStatus(opened));
   } catch (error) {
     failure = describe(error);
-    if (isClassicPairing(error)) await forgetDevice();
+    if (isClassicPairing(error) || error instanceof IncompatiblePrinter) await forgetDevice();
   }
   setState(link ? { kind: "ready", name: deviceName() } : { kind: "disconnected", error: failure });
   if (failure) throw new Error(failure);
+}
+
+function probeStatus(target: Link): Promise<number> {
+  return readStatus(target).catch((error: unknown) => {
+    if (target.device.name?.startsWith(NAME_PREFIX)) throw error;
+    throw new IncompatiblePrinter(INCOMPATIBLE_MESSAGE);
+  });
 }
 
 export async function ensureLabelPrinter(): Promise<void> {
@@ -230,6 +247,7 @@ async function forgetDevice() {
   forgotten.removeEventListener("gattserverdisconnected", onDisconnected);
   device = null;
   link = null;
+  forgotten.gatt?.disconnect();
   await forgotten.forget?.().catch(() => undefined);
 }
 

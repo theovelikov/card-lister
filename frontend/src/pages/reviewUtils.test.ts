@@ -251,6 +251,26 @@ describe("buildListingTitle", () => {
     expect(title.length).toBeLessThanOrEqual(TITLE_MAX_LENGTH);
   });
 
+  it("fills {brand} with the card's game", () => {
+    const magic = makeCardEntry({
+      result: makeIdentificationResponse({
+        top_match: makeIdentificationResult({ card: makeCard({ name: "Cloudseeder", game: "mtg" }) }),
+      }),
+    });
+    expect(buildListingTitle(magic, "{brand} {name}")).toMatch(/^MTG Cloudseeder/);
+    expect(buildListingTitle(makeCardEntry(), "{brand} {name}")).toMatch(/^Pokemon Pikachu/);
+  });
+
+  it("keeps a leading {brand} and sheds condition first when the title is too long", () => {
+    const entry = makeCardEntry({
+      result: makeIdentificationResponse({
+        top_match: makeIdentificationResult({ card: makeCard({ name: "A".repeat(66) }) }),
+      }),
+    });
+    const title = buildListingTitle(entry, "{brand} {name} {condition} TCG");
+    expect(title).toBe(`Pokemon ${"A".repeat(66)} TCG`);
+  });
+
   it("returns empty string when no top_match", () => {
     const entry = makeCardEntry({ result: undefined });
     expect(buildListingTitle(entry, "{name}")).toBe("");

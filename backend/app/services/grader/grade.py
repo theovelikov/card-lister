@@ -103,6 +103,9 @@ class GraderThresholds:
     missing_back_prior_lower: float = 0.99
     missing_front_prior: float = 0.5
 
+    unread_wear_prior: float = 0.95
+    unread_wear_prior_lower: float = 0.99
+
     # Share of PSA 9s that come back 10 on a resubmission, before our read.
     regrade_base_rate: float = 0.25
 
@@ -227,7 +230,19 @@ def _side_components(side: SideAnalysis, th: GraderThresholds) -> list[_Componen
             *(centering_pass_prob(side, lvl, th) for lvl in ("10", "9", "8")),
         )
     ]
+    unread = [kind for kind, locs in (("corners", side.corners), ("edges", side.edges)) if _unread(locs)]
+    if unread:
+        comps.append(
+            _Component(
+                f"{name} {' and '.join(unread)} not read",
+                th.unread_wear_prior,
+                th.unread_wear_prior_lower,
+                th.unread_wear_prior_lower,
+            )
+        )
     for kind, locs in (("corner", side.corners), ("edge", side.edges)):
+        if _unread(locs):
+            continue
         for loc in locs:
             where = f"{name} {LOCATION_NAMES[loc.location]} {kind}"
             if loc.score >= 0.1:
@@ -262,6 +277,10 @@ def _side_components(side: SideAnalysis, th: GraderThresholds) -> list[_Componen
     return comps
 
 
+def _unread(locs: list[WearLocation]) -> bool:
+    return bool(locs) and all(loc.confidence == 0 for loc in locs)
+
+
 def _mean_confidence(locs: Iterable[WearLocation]) -> float:
     confs = [loc.confidence for loc in locs]
     return sum(confs) / len(confs) if confs else 0.0
@@ -282,11 +301,20 @@ def _subgrades(side: SideAnalysis, th: GraderThresholds) -> list[Subgrade]:
         passes = [(location_pass_prob(kind, loc.score, loc.confidence, th), loc) for loc in locs]
         if not passes:
             continue
+        if _unread(locs):
+            out.append(
+                Subgrade(
+                    criterion=criterion,
+                    side=side.side,
+                    pass_prob=None,
+                    confidence=0.0,
+                    detail="not read (card edge not located)",
+                )
+            )
+            continue
         p_min, worst = min(passes, key=lambda pl: pl[0])
         detail = "nothing detected"
-        if all(loc.confidence == 0 for loc in locs):
-            detail = "not read (card edge not located)"
-        elif worst.score >= 0.1:
+        if worst.score >= 0.1:
             detail = f"worst: {LOCATION_NAMES[worst.location]} (score {worst.score:.2f})"
         out.append(
             Subgrade(

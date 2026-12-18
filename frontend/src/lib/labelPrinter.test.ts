@@ -6,9 +6,10 @@ const NOTIFY_UUID = "49535343-1e4d-4bd9-ba61-23c647249616";
 interface FakeOptions {
   statuses?: number[];
   failChunkAt?: number;
+  silent?: boolean;
 }
 
-function fakePrinter({ statuses = [], failChunkAt }: FakeOptions = {}) {
+function fakePrinter({ statuses = [], failChunkAt, silent = false }: FakeOptions = {}) {
   const notify = Object.assign(new EventTarget(), {
     uuid: NOTIFY_UUID,
     value: null as DataView | null,
@@ -25,6 +26,7 @@ function fakePrinter({ statuses = [], failChunkAt }: FakeOptions = {}) {
     startNotifications: async () => write,
     writeValueWithResponse: async (value: Uint8Array) => {
       if (value.length === 2 && value[0] === 0x1b && value[1] === 0x68) {
+        if (silent) return;
         const status = statuses[statusWrites] ?? 0;
         statusWrites++;
         setTimeout(() => {
@@ -174,5 +176,63 @@ describe("label printer over Web Bluetooth", () => {
     expect(classic.forget).toHaveBeenCalledOnce();
     const { result } = renderHook(() => labelPrinter.useLabelPrinter());
     expect(result.current).toEqual({ kind: "disconnected", error: expect.stringContaining("Forget This Device") });
+  });
+  it("offers any printer on the label-printer Bluetooth service, not just Y813 names", async () => {
+    const { device: printer } = fakePrinter({ statuses: [0] });
+    printer.name = "LabelBox-22";
+    vi.resetModules();
+    const requestDevice = vi.fn().mockResolvedValue(printer);
+    Object.defineProperty(navigator, "bluetooth", {
+      configurable: true,
+      value: { getDevices: async () => [], requestDevice },
+    });
+    const labelPrinter = await import("@/lib/labelPrinter");
+
+    await settle(labelPrinter.connectLabelPrinter());
+
+    expect(requestDevice).toHaveBeenCalledWith({
+      filters: [{ namePrefix: "Y813" }, { services: ["49535343-fe7d-4ae5-8fa9-9fafd205e455"] }],
+      optionalServices: ["49535343-fe7d-4ae5-8fa9-9fafd205e455"],
+    });
+    const { result } = renderHook(() => labelPrinter.useLabelPrinter());
+    expect(result.current).toEqual({ kind: "ready", name: "LabelBox-22" });
+  });
+
+  it("says a device without the label printer service is not compatible, and forgets it", async () => {
+    const speaker = Object.assign(new EventTarget(), {
+      name: "Speaker",
+      gatt: {
+        connected: false,
+        connect: async () => speaker.gatt,
+        disconnect: vi.fn(),
+        getPrimaryService: () => Promise.reject(new DOMException("No Services matching UUID", "NotFoundError")),
+      },
+      forget: vi.fn(async () => undefined),
+    });
+    vi.resetModules();
+    Object.defineProperty(navigator, "bluetooth", {
+      configurable: true,
+      value: { getDevices: async () => [], requestDevice: vi.fn().mockResolvedValue(speaker) },
+    });
+    const labelPrinter = await import("@/lib/labelPrinter");
+
+    await expect(settle(labelPrinter.connectLabelPrinter())).rejects.toThrow(labelPrinter.INCOMPATIBLE_MESSAGE);
+    expect(speaker.forget).toHaveBeenCalledOnce();
+  });
+
+  it("treats a non-Y813 device that never answers the status check as incompatible", async () => {
+    const { device: silent } = fakePrinter({ silent: true });
+    silent.name = "OtherPrinter";
+    const forget = vi.fn(async () => undefined);
+    Object.assign(silent, { forget });
+    vi.resetModules();
+    Object.defineProperty(navigator, "bluetooth", {
+      configurable: true,
+      value: { getDevices: async () => [], requestDevice: vi.fn().mockResolvedValue(silent) },
+    });
+    const labelPrinter = await import("@/lib/labelPrinter");
+
+    await expect(settle(labelPrinter.connectLabelPrinter())).rejects.toThrow(labelPrinter.INCOMPATIBLE_MESSAGE);
+    expect(forget).toHaveBeenCalledOnce();
   });
 });

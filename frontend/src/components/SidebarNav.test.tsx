@@ -59,4 +59,27 @@ describe("developer mode navigation", () => {
     expect(await screen.findByText("Listing credits")).toBeInTheDocument();
     expect(screen.getByText("ShipCover claims")).toBeInTheDocument();
   });
+  it("hides Notifications and never polls them when developer mode is off", async () => {
+    const fetchMock = mockApi({ "GET /api/app/info": () => jsonResponse(makeAppInfo({ dev_mode: false })) });
+    renderWithInfo(
+      <>
+        <SidebarNav sidebarOpen />
+        <MorePage />
+      </>
+    );
+    await settle();
+    expect(screen.queryByText("Notifications")).not.toBeInTheDocument();
+    const paths = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(paths.some((url) => url.includes("/api/notifications"))).toBe(false);
+  });
+
+  it("shows Notifications with its unread badge in developer mode", async () => {
+    mockApi({
+      "GET /api/app/info": () => jsonResponse(makeAppInfo({ dev_mode: true })),
+      "GET /api/notifications": () => jsonResponse({ notifications: [], unread_count: 3 }),
+    });
+    renderWithInfo(<SidebarNav sidebarOpen />);
+    expect(await screen.findByText("Notifications")).toBeInTheDocument();
+    expect(await screen.findByText("3")).toBeInTheDocument();
+  });
 });

@@ -116,3 +116,52 @@ def test_endpoint_marks_uncached_rows_unlisted(seeded):
     assert row["listed"] is False
     assert row["card_name"] == "Pikachu"
     assert row["storage_locations"] == ["Box1-3-9"]
+
+
+def test_finds_stock_that_was_never_listed_on_ebay(seeded):
+    add_location("", "Box2-1-1", card_name="Lucario V", set_name="SWSH Black Star Promos", card_number="SWSH213")
+    add_location("", "Box2-1-2", card_name="Lucario V", set_name="SWSH Black Star Promos", card_number="SWSH213")
+
+    (row,) = search_inventory("lucario")
+    assert row["ebay_item_id"] == ""
+    assert row["available_count"] == 2
+    assert row["storage_locations"] == ["Box2-1-1", "Box2-1-2"]
+
+
+def test_endpoint_includes_tcgplayer_stock(seeded, tcgplayer_db_path):
+    from app.db import tcgplayer_db
+
+    tcgplayer_db.add_location("5236116", "Box9-1-1", "Xerneas", "Celebrations", "12", "NM", "Holo")
+    export_id = tcgplayer_db.upsert_export("s1", 1, "en")
+    tcgplayer_db.add_export_item(
+        export_id=export_id,
+        tcgplayer_sku_id="5236116",
+        card_name="Xerneas",
+        set_name="Celebrations",
+        card_number="12",
+        condition="NM",
+        finish="Holo",
+        quantity=1,
+        price=0.99,
+        storage_location="Box9-1-1",
+        inventory_id=None,
+    )
+
+    with patch.object(core, "load_cache", lambda: {"items": []}):
+        payload = asyncio.run(core.search_inventory_endpoint(q="xerneas", limit=10, available_only=True))
+
+    (row,) = payload["results"]
+    assert row["channel"] == "tcgplayer"
+    assert row["key"] == "tcg:5236116"
+    assert row["storage_locations"] == ["Box9-1-1"]
+    assert row["price"] == 0.99
+
+
+def test_tcgplayer_search_respects_available_only(tcgplayer_db_path):
+    from app.db import tcgplayer_db
+
+    loc_id = tcgplayer_db.add_location("5236116", "Box9-1-1", "Xerneas", "Celebrations", "12", "NM", "Holo")
+    tcgplayer_db.mark_sold(loc_id, "order-1")
+
+    assert tcgplayer_db.search_locations("xerneas") == []
+    assert len(tcgplayer_db.search_locations("xerneas celebrations", available_only=False)) == 1

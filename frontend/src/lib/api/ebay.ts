@@ -1,8 +1,18 @@
 import { EBAY_PUBLISH_BATCH_SIZE } from "@/lib/constants";
+import { apiErrorMessage } from "@/lib/grader/format";
+import {
+  parseSkippedHeader,
+  parseSkippedIndexes,
+  tcgplayerExportError,
+  type TcgplayerSkippedCard,
+} from "@/lib/tcgplayerSkipped";
 import type { EbayAuthStatus, EbayBusinessPolicies, EbayExportSettings, EbayListingItem } from "@/types";
-import { API_BASE, authFetch, handleResponse } from "./client";
+import { API_BASE, ApiError, authFetch, handleResponse } from "./client";
 
-export async function exportCsv(items: EbayListingItem[], settings: EbayExportSettings): Promise<Blob> {
+export async function exportCsv(
+  items: EbayListingItem[],
+  settings: EbayExportSettings
+): Promise<{ blob: Blob; cardsWithoutPhotos: number }> {
   const resp = await authFetch(`${API_BASE}/export/csv`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -14,7 +24,8 @@ export async function exportCsv(items: EbayListingItem[], settings: EbayExportSe
     throw new Error(`Export error: ${text}`);
   }
 
-  return resp.blob();
+  const cardsWithoutPhotos = Number(resp.headers.get("X-Cards-Without-Photos") ?? 0) || 0;
+  return { blob: await resp.blob(), cardsWithoutPhotos };
 }
 
 export async function exportTcgplayerCsv(
@@ -25,7 +36,7 @@ export async function exportTcgplayerCsv(
   sessionId?: string,
   sessionIds?: string[],
   filename?: string
-): Promise<Blob> {
+): Promise<{ blob: Blob; skipped: TcgplayerSkippedCard[]; skippedIndexes: number[]; skippedTotal: number }> {
   const body: Record<string, unknown> = {
     items,
     settings,
@@ -47,11 +58,13 @@ export async function exportTcgplayerCsv(
   });
 
   if (!resp.ok) {
-    const text = await resp.text();
-    throw new Error(`Export error: ${text}`);
+    throw tcgplayerExportError(resp.status, await resp.text());
   }
 
-  return resp.blob();
+  const skipped = parseSkippedHeader(resp.headers.get("X-Tcgplayer-Skipped"));
+  const skippedIndexes = parseSkippedIndexes(resp.headers.get("X-Tcgplayer-Skipped-Indexes"));
+  const skippedTotal = Number(resp.headers.get("X-Tcgplayer-Skipped-Count") ?? skipped.length) || skipped.length;
+  return { blob: await resp.blob(), skipped, skippedIndexes, skippedTotal };
 }
 
 export async function exportCardkingdomCsv(items: EbayListingItem[], language?: string): Promise<Blob> {
@@ -227,9 +240,11 @@ export async function bulkPublishToEbay(
         break;
       }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Publish failed";
+      const msg = apiErrorMessage(e);
       console.error(`Batch publish failed (items ${i}-${i + batch.length - 1}):`, msg);
-      for (const item of batch) {
+      const signedOut = e instanceof ApiError && e.status === 401;
+      const failed = signedOut ? items.slice(i) : batch;
+      for (const item of failed) {
         const errResult: PublishResult = {
           sku: item.custom_label || "",
           status: "error",
@@ -238,6 +253,7 @@ export async function bulkPublishToEbay(
         results.push(errResult);
         onCardProcessed?.(errResult);
       }
+      if (signedOut) break;
     }
   }
 
@@ -309,6 +325,18 @@ export async function setEbayMode(useSandbox: boolean): Promise<EbayAuthStatus> 
 
 export async function getEbayBusinessPolicies(): Promise<EbayBusinessPolicies> {
   const resp = await authFetch(`${API_BASE}/auth/ebay/policies`);
+  return handleResponse(resp);
+}
+
+export async function createDefaultEbayLocation(
+  itemLocation: string,
+  itemPostalCode: string
+): Promise<EbayBusinessPolicies & { merchant_location_key: string }> {
+  const resp = await authFetch(`${API_BASE}/auth/ebay/locations/default`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ item_location: itemLocation, item_postal_code: itemPostalCode }),
+  });
   return handleResponse(resp);
 }
 

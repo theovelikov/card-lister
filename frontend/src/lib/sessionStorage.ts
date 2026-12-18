@@ -1,4 +1,4 @@
-import { API_BASE, authFetch } from "@/lib/api/client";
+import { API_BASE, ApiError, authFetch } from "@/lib/api/client";
 import type {
   Card,
   CardEntry,
@@ -144,13 +144,13 @@ export async function saveSession(session: Session): Promise<void> {
 
   const summary = buildSummary(session);
 
-  const resp = await authFetch(`${API_BASE}/session-store/${session.id}`, {
+  const resp = await authFetch(`${API_BASE}/session-store/${encodeURIComponent(session.id)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ session, summary }),
   });
   if (!resp.ok) {
-    throw new Error(`Save session failed: ${resp.status} ${await resp.text()}`);
+    throw new ApiError(resp.status, await resp.text());
   }
 }
 
@@ -159,20 +159,20 @@ export async function updateListedPlatforms(
   platforms: ExportPlatform[],
   mode: "add" | "set" = "add"
 ): Promise<ExportPlatform[]> {
-  const resp = await authFetch(`${API_BASE}/session-store/${sessionId}/platforms`, {
+  const resp = await authFetch(`${API_BASE}/session-store/${encodeURIComponent(sessionId)}/platforms`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ platforms, mode }),
   });
   if (!resp.ok) {
-    throw new Error(`Update listed platforms failed: ${resp.status} ${await resp.text()}`);
+    throw new ApiError(resp.status, await resp.text());
   }
   const data = await resp.json();
   return data.listedPlatforms ?? [];
 }
 
 export async function getSession(id: string): Promise<Session | undefined> {
-  const resp = await authFetch(`${API_BASE}/session-store/${id}`);
+  const resp = await authFetch(`${API_BASE}/session-store/${encodeURIComponent(id)}`);
   if (resp.status === 404) return undefined;
   if (!resp.ok) {
     throw new Error(`Get session failed: ${resp.status}`);
@@ -181,12 +181,15 @@ export async function getSession(id: string): Promise<Session | undefined> {
 }
 
 export async function updateStoredSessionCard(sessionId: string, cardId: string, card: PersistedCard): Promise<void> {
-  const resp = await authFetch(`${API_BASE}/session-store/${sessionId}/cards/${cardId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ card }),
-  });
-  if (!resp.ok) throw new Error(`Update session card failed: ${resp.status} ${await resp.text()}`);
+  const resp = await authFetch(
+    `${API_BASE}/session-store/${encodeURIComponent(sessionId)}/cards/${encodeURIComponent(cardId)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ card }),
+    }
+  );
+  if (!resp.ok) throw new ApiError(resp.status, await resp.text());
 }
 
 /** A scan the server hosts: the full-resolution original, rotatable in place. */
@@ -207,7 +210,7 @@ export async function rotateStoredPreview(preview: string, quarterTurns = 1): Pr
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ preview, quarter_turns: quarterTurns }),
   });
-  if (!resp.ok) throw new Error(`Rotate scan failed: ${resp.status} ${await resp.text()}`);
+  if (!resp.ok) throw new ApiError(resp.status, await resp.text());
   const data = await resp.json();
   return `${preview}?v=${data.version}`;
 }
@@ -250,11 +253,11 @@ export async function getScanMatchAlignment(
 }
 
 export async function reidentifyErrors(sessionId: string): Promise<{ reidentified: number; stillFailed: number }> {
-  const resp = await authFetch(`${API_BASE}/session-store/${sessionId}/reidentify-errors`, {
+  const resp = await authFetch(`${API_BASE}/session-store/${encodeURIComponent(sessionId)}/reidentify-errors`, {
     method: "POST",
   });
   if (!resp.ok) {
-    throw new Error(`Re-identify failed: ${resp.status} ${await resp.text()}`);
+    throw new ApiError(resp.status, await resp.text());
   }
   const data = await resp.json();
   return { reidentified: data.reidentified, stillFailed: data.stillFailed };
@@ -282,7 +285,7 @@ export async function createIngestSession(options: CreateIngestOptions): Promise
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...options, chaosSort: options.chaosSort ?? null }),
   });
-  if (!resp.ok) throw new Error(`Create session failed: ${resp.status} ${await resp.text()}`);
+  if (!resp.ok) throw new ApiError(resp.status, await resp.text());
   return (await resp.json()).sessionId;
 }
 
@@ -296,8 +299,11 @@ export async function uploadScanChunk(sessionId: string, startIndex: number, fil
   form.append("start_index", String(startIndex));
   for (const file of files) form.append("files", file, file.name);
 
-  const resp = await authFetch(`${API_BASE}/session-store/${sessionId}/scans`, { method: "POST", body: form });
-  if (!resp.ok) throw new Error(`Upload failed: ${resp.status} ${await resp.text()}`);
+  const resp = await authFetch(`${API_BASE}/session-store/${encodeURIComponent(sessionId)}/scans`, {
+    method: "POST",
+    body: form,
+  });
+  if (!resp.ok) throw new ApiError(resp.status, await resp.text());
 }
 
 export interface IngestStartResult {
@@ -315,8 +321,10 @@ export interface IngestStartResult {
  * session picks up where it left off rather than duplicating it.
  */
 export async function startIngest(sessionId: string): Promise<IngestStartResult> {
-  const resp = await authFetch(`${API_BASE}/session-store/${sessionId}/ingest/start`, { method: "POST" });
-  if (!resp.ok) throw new Error(`Start identification failed: ${resp.status} ${await resp.text()}`);
+  const resp = await authFetch(`${API_BASE}/session-store/${encodeURIComponent(sessionId)}/ingest/start`, {
+    method: "POST",
+  });
+  if (!resp.ok) throw new ApiError(resp.status, await resp.text());
   return resp.json();
 }
 
@@ -329,17 +337,30 @@ export async function swapCardSides(
   sessionId: string,
   cardIds: string[] = []
 ): Promise<{ swapped: number; skipped: number }> {
-  const resp = await authFetch(`${API_BASE}/session-store/${sessionId}/swap-sides`, {
+  const resp = await authFetch(`${API_BASE}/session-store/${encodeURIComponent(sessionId)}/swap-sides`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ cardIds }),
   });
-  if (!resp.ok) throw new Error(`Swap sides failed: ${resp.status} ${await resp.text()}`);
+  if (!resp.ok) throw new ApiError(resp.status, await resp.text());
+  return resp.json();
+}
+
+export async function skipPendingCards(
+  sessionId: string,
+  cardIds: string[] = []
+): Promise<{ skipped: number; pending: number }> {
+  const resp = await authFetch(`${API_BASE}/session-store/${encodeURIComponent(sessionId)}/ingest/skip`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cardIds }),
+  });
+  if (!resp.ok) throw new ApiError(resp.status, await resp.text());
   return resp.json();
 }
 
 export async function getIngestProgress(sessionId: string): Promise<SessionProgress | undefined> {
-  const resp = await authFetch(`${API_BASE}/session-store/${sessionId}/status`);
+  const resp = await authFetch(`${API_BASE}/session-store/${encodeURIComponent(sessionId)}/status`);
   if (resp.status === 404) return undefined;
   if (!resp.ok) throw new Error(`Get session status failed: ${resp.status}`);
   return resp.json();
@@ -390,7 +411,7 @@ export async function getSessionIds(platform?: string): Promise<string[]> {
 }
 
 export async function deleteSession(id: string): Promise<void> {
-  const resp = await authFetch(`${API_BASE}/session-store/${id}`, {
+  const resp = await authFetch(`${API_BASE}/session-store/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
   // 404 is fine – session may already be gone
@@ -620,6 +641,7 @@ export async function serializeCards(cards: CardEntry[]): Promise<PersistedCard[
           // unresumable and swap-sides a no-op.
           ingestFront: c.ingestFront,
           ingestBack: c.ingestBack,
+          errorReason: c.errorReason,
         };
       })
   );

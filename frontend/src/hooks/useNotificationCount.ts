@@ -25,10 +25,11 @@ export function refreshNotificationCount(): Promise<void> {
   return inFlight;
 }
 
-export function useNotificationCount(): number {
+export function useNotificationCount(enabled: boolean): number {
   const [count, setCount] = useState(unreadCount);
 
   useEffect(() => {
+    if (!enabled) return;
     listeners.add(setCount);
     activeSubscribers += 1;
     void refreshNotificationCount();
@@ -42,7 +43,7 @@ export function useNotificationCount(): number {
         pollTimer = undefined;
       }
     };
-  }, []);
+  }, [enabled]);
 
-  return count;
+  return enabled ? count : 0;
 }

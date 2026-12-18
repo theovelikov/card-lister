@@ -14,6 +14,10 @@ const STATUS_POLL_MS = 1500;
  */
 const REFETCH_MIN_MS = 4000;
 
+function mergeKey(status: SessionProgress): string {
+  return `${status.identified + status.errored}/${status.total}`;
+}
+
 interface IngestStatus {
   progress: SessionProgress | null;
   isIdentifying: boolean;
@@ -33,7 +37,7 @@ export function useSessionIngestStatus(sessionId: string | undefined, enabled: b
 
   // Card count at the last full refetch — a change is the only thing worth
   // pulling the blob for.
-  const lastMergedRef = useRef(-1);
+  const lastMergedRef = useRef("");
   const lastRefetchRef = useRef(0);
   const inFlightRef = useRef(false);
   const settledRef = useRef(false);
@@ -45,7 +49,7 @@ export function useSessionIngestStatus(sessionId: string | undefined, enabled: b
       try {
         const session = await getSession(sessionId);
         if (!session) return;
-        lastMergedRef.current = status.identified + status.errored;
+        lastMergedRef.current = mergeKey(status);
         lastRefetchRef.current = Date.now();
         dispatch({
           type: "MERGE_SESSION_CARDS",
@@ -90,14 +94,13 @@ export function useSessionIngestStatus(sessionId: string | undefined, enabled: b
     // the final flip to "ready" never runs.
     settledRef.current = false;
 
-    const done = status.identified + status.errored;
-    if (done !== lastMergedRef.current && Date.now() - lastRefetchRef.current >= REFETCH_MIN_MS) {
+    if (mergeKey(status) !== lastMergedRef.current && Date.now() - lastRefetchRef.current >= REFETCH_MIN_MS) {
       await refetchCards(status);
     }
   }, [sessionId, refetchCards]);
 
   useEffect(() => {
-    lastMergedRef.current = -1;
+    lastMergedRef.current = "";
     lastRefetchRef.current = 0;
     settledRef.current = false;
     setProgress(null);

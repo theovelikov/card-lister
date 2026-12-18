@@ -23,6 +23,7 @@ import sqlite3
 import threading
 
 from app.config import DATA_DIR
+from app.db.base import connect_readonly
 
 _DB_PATH = DATA_DIR / "session_store.db"
 
@@ -31,8 +32,7 @@ _cache: dict[str, object] = {"mtime": None, "index": {}}
 
 
 def _connect() -> sqlite3.Connection:
-    # Read-only; URI mode so a missing file raises cleanly rather than creating one.
-    return sqlite3.connect(f"file:{_DB_PATH}?mode=ro", uri=True)
+    return connect_readonly(_DB_PATH)
 
 
 def _db_mtime() -> float | None:

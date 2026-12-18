@@ -1,9 +1,65 @@
 import Select, { type SelectOption } from "@/components/ui/Select";
-import type { EbayBusinessPolicies } from "@/types";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { ApiError } from "@/lib/api/client";
+import { apiErrorMessage } from "@/lib/grader/format";
+import type { EbayBusinessPolicies, EbayExportSettings } from "@/types";
+import { AlertCircle, MapPin, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import type { SettingsOutletContext } from "../SettingsPage";
+
+function CreateLocation({
+  s,
+  onCreated,
+}: {
+  s: EbayExportSettings;
+  onCreated: (policies: EbayBusinessPolicies, key: string) => void;
+}) {
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const city = s.item_location?.trim() ?? "";
+  const zip = s.item_postal_code?.trim() ?? "";
+
+  if (!zip) {
+    return (
+      <p className="rounded-lg border border-dashed border-border px-3 py-2 text-xs text-content-muted">
+        No eBay location yet. Add your city and ZIP code under{" "}
+        <Link to="/settings/listings" className="font-medium text-accent hover:underline">
+          Listings → Item location
+        </Link>{" "}
+        and Card Lister can create one for you.
+      </p>
+    );
+  }
+
+  const handleCreate = async () => {
+    setCreating(true);
+    setError(null);
+    try {
+      const { createDefaultEbayLocation } = await import("@/lib/api");
+      const { merchant_location_key, ...policies } = await createDefaultEbayLocation(city, zip);
+      onCreated(policies, merchant_location_key);
+    } catch (e) {
+      setError(apiErrorMessage(e));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const place = city ? `${city} ${zip}` : zip;
+  return (
+    <div className="space-y-1.5">
+      <button
+        onClick={handleCreate}
+        disabled={creating}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-content-secondary transition-colors hover:bg-elevated disabled:opacity-50"
+      >
+        <MapPin size={13} />
+        {creating ? "Creating..." : `Create location for ${place}`}
+      </button>
+      {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+    </div>
+  );
+}
 
 export default function BusinessPoliciesTab() {
   const { s, update } = useOutletContext<SettingsOutletContext>();
@@ -22,7 +78,7 @@ export default function BusinessPoliciesTab() {
       setConnected(true);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
-      if (msg.includes("401")) {
+      if (e instanceof ApiError && e.status === 401) {
         setConnected(false);
       } else {
         setError(msg || "Failed to load policies");
@@ -195,9 +251,13 @@ export default function BusinessPoliciesTab() {
               isSearchable={false}
             />
           ) : (
-            <p className="rounded-lg border border-dashed border-border px-3 py-2 text-xs text-content-muted">
-              No inventory locations found
-            </p>
+            <CreateLocation
+              s={s}
+              onCreated={(created, key) => {
+                setPolicies(created);
+                update({ merchant_location_key: key });
+              }}
+            />
           )}
         </div>
       </div>

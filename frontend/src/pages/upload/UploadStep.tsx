@@ -1,4 +1,5 @@
 import DropZone from "@/components/DropZone";
+import { CardDbRequired } from "@/components/setup/CardDbRequired";
 import type { CardSet } from "@/lib/api";
 import { gameLabel, languageLabel } from "@/lib/constants";
 import type { ChaosSortSettings, EbayExportSettings, UploadMode } from "@/types";
@@ -18,6 +19,7 @@ interface UploadStepProps {
   isProcessing: boolean;
   uploadProgress: { sent: number; total: number } | null;
   uploadError: string | null;
+  cardDbMissing: boolean;
   onFiles: (files: File[]) => void;
 }
 
@@ -35,6 +37,7 @@ export default function UploadStep({
   isProcessing,
   uploadProgress,
   uploadError,
+  cardDbMissing,
   onFiles,
 }: UploadStepProps) {
   return (
@@ -128,7 +131,8 @@ export default function UploadStep({
           </div>
         </div>
       )}
-      {uploadError && (
+      {cardDbMissing && <CardDbRequired />}
+      {uploadError && !cardDbMissing && (
         <div className="mt-3 rounded-lg border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-500">
           {uploadError}
         </div>

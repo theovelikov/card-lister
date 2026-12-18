@@ -62,8 +62,19 @@ class LogisticsAccessError(RuntimeError):
 
     def __init__(self, reason: str = "logistics_access_required", detail: str = ""):
         self.reason = reason
-        self.detail = detail or "eBay Logistics (in-app labels) is not available for this account."
+        self.detail = detail or LOGISTICS_UNAVAILABLE
         super().__init__(self.detail)
+
+
+LOGISTICS_UNAVAILABLE = (
+    "In-app shipping labels aren't available for this eBay sign-in. They need eBay to approve your developer key "
+    "for shipping labels and a fresh eBay sign-in in Developer mode. Until then, buy the label on eBay."
+)
+
+
+def _access_denied(step: str, resp: httpx.Response) -> LogisticsAccessError:
+    logger.info("eBay %s refused label access (%s): %s", step, resp.status_code, resp.text[:300])
+    return LogisticsAccessError()
 
 
 def _shipping_quote_url() -> str:
@@ -228,7 +239,7 @@ async def create_label_for_orders(order_ids: list[str]) -> dict:
             timeout=30.0,
         )
         if quote_resp.status_code in (401, 403):
-            raise LogisticsAccessError(detail=quote_resp.text[:300])
+            raise _access_denied("createShippingQuote", quote_resp)
         if quote_resp.status_code not in (200, 201):
             raise RuntimeError(f"eBay createShippingQuote failed: {quote_resp.status_code} {quote_resp.text[:300]}")
 
@@ -246,7 +257,7 @@ async def create_label_for_orders(order_ids: list[str]) -> dict:
             timeout=30.0,
         )
         if ship_resp.status_code in (401, 403):
-            raise LogisticsAccessError(detail=ship_resp.text[:300])
+            raise _access_denied("createFromShippingQuote", ship_resp)
         if ship_resp.status_code not in (200, 201):
             raise RuntimeError(f"eBay createFromShippingQuote failed: {ship_resp.status_code} {ship_resp.text[:300]}")
 

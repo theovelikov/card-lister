@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from app.auth.dependencies import User, get_current_user
 from app.db.session_store_db import (
     SESSION_IDENTIFYING,
+    SESSION_READY,
     _build_summary,
     _refresh_card_data,
     get_session_store,
@@ -56,6 +57,10 @@ class RotatePreviewRequest(BaseModel):
 class SwapSidesRequest(BaseModel):
     """Cards to swap. Empty means the whole session (a box scanned backs-first)."""
 
+    cardIds: list[str] = []
+
+
+class SkipCardsRequest(BaseModel):
     cardIds: list[str] = []
 
 
@@ -461,6 +466,35 @@ async def swap_card_sides(
     return {"swapped": swapped, "skipped": skipped}
 
 
+@router.post("/{session_id}/ingest/skip")
+async def skip_pending_cards(
+    session_id: str,
+    body: SkipCardsRequest,
+    user: User = Depends(get_current_user),
+):
+    from app.services import session_ingest
+
+    store = get_session_store()
+    session = await store.get_session(user.id, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    pending = {c["id"] for c in session.get("cards", []) if c.get("status") == "pending" and c.get("id")}
+    wanted = pending & set(body.cardIds) if body.cardIds else pending
+    if wanted and session_ingest.is_running(user.id, session_id):
+        session_ingest.skip_cards(user.id, session_id, wanted)
+    skipped = session_ingest.remove_skipped_cards(session, wanted)
+    remaining = len(pending - wanted)
+    if skipped:
+        cards = session.get("cards", [])
+        session["cardCount"] = len(cards)
+        session["identifiedCount"] = sum(1 for c in cards if c.get("status") == "identified")
+        session["updatedAt"] = datetime.now(UTC).isoformat()
+        status_after = SESSION_READY if remaining == 0 else None
+        await store.upsert_session(user.id, session, _build_summary(session), status_after)
+    return {"skipped": skipped, "pending": remaining}
+
+
 @router.get("/ingest/active")
 async def list_active_ingests(
     user: User = Depends(get_current_user),
@@ -511,6 +545,12 @@ def _preserve_ingest_state(incoming: dict[str, Any], stored: dict[str, Any] | No
         incoming["ingest"] = stored["ingest"]
 
     stored_cards = {c["id"]: c for c in stored.get("cards", []) if c.get("id")}
+    incoming_ids = {c.get("id") for c in incoming.get("cards", [])}
+    removed = [c for cid, c in stored_cards.items() if cid not in incoming_ids and c.get("status") != "pending"]
+    if removed and isinstance(incoming.get("ingest"), dict):
+        from app.services import session_ingest
+
+        session_ingest.record_removed_scans(incoming["ingest"], removed)
     for card in incoming.get("cards", []):
         prior = stored_cards.get(card.get("id"))
         if prior is None:

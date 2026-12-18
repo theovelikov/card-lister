@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+from dataclasses import asdict
 from email.utils import formatdate
+from urllib.parse import quote
 
 import requests
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -32,6 +35,7 @@ from app.services.cardkingdom_sell import (
 )
 from app.services.ebay_auth import get_auth_status
 from app.services.ebay_cache_analysis import find_broken_titles, find_duplicate_titles
+from app.services.ebay_export import CARDS_WITHOUT_PHOTOS_HEADER, cards_without_photos
 from app.services.ebay_export import export_csv as ebay_export_csv
 from app.services.ebay_inventory import bulk_publish
 from app.services.ebay_inventory_cache import (
@@ -42,7 +46,8 @@ from app.services.ebay_inventory_cache import (
     sellable_items,
 )
 from app.services.ebay_trading_api import revise_titles
-from app.services.tcgplayer_export import export_csv as tcgplayer_export_csv
+from app.services.tcgplayer_export import TcgplayerExport
+from app.services.tcgplayer_export import build_export as build_tcgplayer_export
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +121,10 @@ def export_to_csv(request: ExportRequest):
     return StreamingResponse(
         iter([csv_content]),
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=ebay_pokemon_listings.csv"},
+        headers={
+            "Content-Disposition": "attachment; filename=ebay_pokemon_listings.csv",
+            CARDS_WITHOUT_PHOTOS_HEADER: str(cards_without_photos(request.items)),
+        },
     )
 
 
@@ -130,18 +138,29 @@ def preview_csv(request: ExportRequest):
     return _build_preview_response(csv_content, len(request.items))
 
 
+_SKIPPED_DETAIL_LIMIT = 25
+
+
+def _skipped_payload(export: TcgplayerExport) -> list[dict[str, str | int]]:
+    return [asdict(card) for card in export.skipped]
+
+
 @router.post("/tcgplayer/csv")
 def export_tcgplayer_csv(request: ExportRequest):
     """Generate a TCGPlayer Seller Portal CSV for the given listing items."""
     if not request.items:
         raise HTTPException(400, "No items to export")
 
-    csv_content = tcgplayer_export_csv(request.items, request.settings, language=request.language)
+    export = build_tcgplayer_export(request.items, request.settings, language=request.language)
+    skipped = _skipped_payload(export)
+    if not export.exported:
+        raise HTTPException(
+            422,
+            {"message": "None of these cards could be matched to a TCGplayer product", "skipped": skipped},
+        )
 
-    # Keep a copy on disk so the browser extension can fetch it from localhost.
-    _save_latest_tcgplayer_csv(csv_content, filename=request.filename)
+    _save_latest_tcgplayer_csv(export.csv, filename=request.filename)
 
-    # Record export to TCGPlayer inventory if requested
     if request.record_inventory:
         from app.services.tcgplayer_inventory import record_export
 
@@ -149,7 +168,7 @@ def export_tcgplayer_csv(request: ExportRequest):
             from collections import defaultdict
 
             by_session: dict[str, list[EbayListingItem]] = defaultdict(list)
-            for item in request.items:
+            for item in export.exported:
                 sid = item.source_session_id
                 if sid:
                     by_session[sid].append(item)
@@ -163,15 +182,20 @@ def export_tcgplayer_csv(request: ExportRequest):
         elif request.session_id:
             record_export(
                 session_id=request.session_id,
-                items=request.items,
+                items=export.exported,
                 settings=request.settings,
                 language=request.language,
             )
 
     return StreamingResponse(
-        iter([csv_content]),
+        iter([export.csv]),
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=tcgplayer_pokemon_inventory.csv"},
+        headers={
+            "Content-Disposition": "attachment; filename=tcgplayer_pokemon_inventory.csv",
+            "X-Tcgplayer-Skipped": quote(json.dumps(skipped[:_SKIPPED_DETAIL_LIMIT])),
+            "X-Tcgplayer-Skipped-Count": str(len(skipped)),
+            "X-Tcgplayer-Skipped-Indexes": ",".join(str(card["index"]) for card in skipped),
+        },
     )
 
 
@@ -203,8 +227,8 @@ def preview_tcgplayer_csv(request: ExportRequest):
     if not request.items:
         raise HTTPException(400, "No items to preview")
 
-    csv_content = tcgplayer_export_csv(request.items, request.settings, language=request.language)
-    return _build_preview_response(csv_content, len(request.items))
+    export = build_tcgplayer_export(request.items, request.settings, language=request.language)
+    return {**_build_preview_response(export.csv, len(request.items)), "skipped": _skipped_payload(export)}
 
 
 @router.post("/cardkingdom/csv")

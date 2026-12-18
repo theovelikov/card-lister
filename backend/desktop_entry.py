@@ -2,6 +2,7 @@ import multiprocessing
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 
@@ -31,11 +32,30 @@ def _utf8_streams() -> None:
             reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
 
+FORCED_EXIT_SECONDS = 20
+
+_server = None
+
+
+def _parent_gone() -> None:
+    if _server is None:
+        os._exit(0)
+    from app.services.session_ingest import request_shutdown
+
+    request_shutdown()
+    _server.should_exit = True
+
+
 def _exit_when_parent_closes_stdin() -> None:
     def watch() -> None:
         try:
             while sys.stdin.buffer.read(4096):
                 pass
+        except Exception:
+            pass
+        try:
+            _parent_gone()
+            time.sleep(FORCED_EXIT_SECONDS)
         finally:
             os._exit(0)
 
@@ -52,15 +72,21 @@ def main() -> None:
 
     from app.main import app
 
-    uvicorn.run(
-        app,
-        host="127.0.0.1",
-        port=int(os.environ["CARDLISTER_PORT"]),
-        reload=False,
-        workers=1,
-        timeout_graceful_shutdown=5,
-        log_level="info",
+    global _server
+    _server = uvicorn.Server(
+        uvicorn.Config(
+            app,
+            host="127.0.0.1",
+            port=int(os.environ["CARDLISTER_PORT"]),
+            reload=False,
+            workers=1,
+            timeout_graceful_shutdown=5,
+            log_level="info",
+        )
     )
+    _server.run()
+    if not _server.started:
+        sys.exit(3)
 
 
 if __name__ == "__main__":

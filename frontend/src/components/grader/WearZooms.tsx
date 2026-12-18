@@ -1,6 +1,6 @@
 import { Modal } from "@/components/ui/Modal";
 import Toggle from "@/components/ui/Toggle";
-import { LOCATION_LABELS, pct } from "@/lib/grader/format";
+import { LOCATION_LABELS, wearPct } from "@/lib/grader/format";
 import { imageRenderingFor } from "@/lib/grader/viewport";
 import type { CornerLocation, EdgeLocation, Rect, SideAnalysis, WearLocation, WearLocationKey } from "@/types/grader";
 import { Maximize2, Minus, Plus, X } from "lucide-react";
@@ -332,7 +332,7 @@ function WearCaption({ wear, hideNote = false }: { wear: WearLocation; hideNote?
   return (
     <div className="mt-0.5 text-[11px] leading-tight">
       <span className="text-content-muted">{LOCATION_LABELS[wear.location]}</span>{" "}
-      <span className="font-mono font-semibold tabular-nums text-content-primary">{pct(wear.pass_prob)}</span>
+      <span className="font-mono font-semibold tabular-nums text-content-primary">{wearPct(wear)}</span>
       {lowConfidence && hideNote && (
         <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400">low conf.</span>
       )}
@@ -419,7 +419,7 @@ function RegionModal({ region, showBoxes, onClose }: { region: Region; showBoxes
     >
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-sm font-semibold capitalize text-content-primary">
-          {side.side} · {LOCATION_LABELS[wear.location]} — {pct(wear.pass_prob)} pass
+          {side.side} · {LOCATION_LABELS[wear.location]} — {wearPct(wear)} pass
         </p>
         <button
           onClick={onClose}

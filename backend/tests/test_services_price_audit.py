@@ -58,6 +58,10 @@ class TestComputeTargetPrice:
         s = EbayExportSettings(pricing_adjustment=0.0, floor_price=0.99, round_to_99=True)
         assert compute_target_price(0.10, s) == 0.99
 
+    def test_floor_applied_after_discount(self):
+        s = EbayExportSettings(pricing_adjustment=-2.0, floor_price=3.0, round_to_99=False)
+        assert compute_target_price(3.67, s) == 3.00
+
 
 class TestConditionVerdict:
     """eBay's CCG descriptor collapses HP and DMG onto Poor (400017), so a DMG card reads

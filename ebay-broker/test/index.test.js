@@ -51,6 +51,13 @@ describe("GET /ebay/login", () => {
     assert.equal(calls.length, 0);
   });
 
+  it("does not ask for shipping-label access, which new developer keys lack", async () => {
+    const res = await get(`/ebay/login?port=47615&state=${STATE}`);
+    const scope = new URL(res.headers.get("location")).searchParams.get("scope");
+    assert.ok(!scope.includes("sell.logistics"));
+    assert.ok(scope.includes("sell.inventory"));
+  });
+
   for (const query of ["port=80&state=" + STATE, "port=70000&state=" + STATE, "port=abc&state=" + STATE, "state=" + STATE]) {
     it(`rejects a bad port (${query})`, async () => {
       const res = await get(`/ebay/login?${query}`);

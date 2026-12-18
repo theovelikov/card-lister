@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app.services.ebay_auth import get_auth_status
 from app.services.ebay_logistics import (
     LogisticsAccessError,
     check_logistics_access,
@@ -136,6 +137,9 @@ async def get_orders(
             if not is_fresh:
                 _schedule_refresh(days)
             return _orders_payload(cached, SyncResult(), stale=not is_fresh)
+
+    if not get_auth_status().get("connected"):
+        return _orders_payload([], SyncResult(), stale=False)
 
     # Cold start (no cache) or explicit refresh: fetch now (parallelized, fast).
     try:

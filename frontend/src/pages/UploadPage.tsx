@@ -3,6 +3,7 @@ import { useAppInfo } from "@/hooks/useAppInfo";
 import { useAppState } from "@/hooks/useAppState";
 import { useGuardedNavigate } from "@/hooks/useNavigationGuard";
 import { fetchSets, type CardSet } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
 import { mapWithConcurrency } from "@/lib/async";
 import { defaultLanguageForGame, languageOptionsForGame } from "@/lib/constants";
 import { STORAGE_KEYS } from "@/lib/localStorage";
@@ -119,7 +120,8 @@ export default function UploadPage() {
     localStorage.setItem(STORAGE_KEYS.setFilter, JSON.stringify(selectedSetIds));
   }, [selectedSetIds]);
 
-  const cardDbInstalled = useAppInfo().info.card_db.installed;
+  const { info: appInfo, refresh: refreshAppInfo } = useAppInfo();
+  const cardDbInstalled = appInfo.card_db.installed;
   const setFilterMountedRef = useRef(false);
   useEffect(() => {
     if (!cardDbInstalled) return;
@@ -150,6 +152,9 @@ export default function UploadPage() {
 
   const [uploadProgress, setUploadProgress] = useState<{ sent: number; total: number } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  useEffect(() => {
+    if (cardDbInstalled) setUploadError(null);
+  }, [cardDbInstalled]);
 
   const handleFiles = useCallback(
     async (files: File[]) => {
@@ -199,14 +204,16 @@ export default function UploadPage() {
         clearActiveSessionId();
         dispatch({ type: "CLEAR_CARDS" });
         setStep("settings");
-        navigate(`/review/${sessionId}`);
+        navigate(`/review/${encodeURIComponent(sessionId)}`);
       } catch (e) {
+        if (e instanceof ApiError && e.status === 409) void refreshAppInfo();
         setUploadError(e instanceof Error ? e.message : "Upload failed");
       } finally {
         setUploadProgress(null);
       }
     },
     [
+      refreshAppInfo,
       dispatch,
       navigate,
       uploadMode,
@@ -286,6 +293,7 @@ export default function UploadPage() {
           isProcessing={isUploading}
           uploadProgress={uploadProgress}
           uploadError={uploadError}
+          cardDbMissing={!cardDbInstalled}
           onFiles={handleFiles}
         />
       )}

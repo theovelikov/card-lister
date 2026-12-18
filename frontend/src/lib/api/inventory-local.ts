@@ -58,7 +58,10 @@ export async function getLocalInventory(): Promise<{ listings: InventoryListing[
 }
 
 export interface InventorySearchResult {
+  key: string;
+  channel: "ebay" | "tcgplayer";
   ebay_item_id: string;
+  tcgplayer_sku_id?: string;
   title: string;
   card_name: string;
   set_name: string;
@@ -474,7 +477,7 @@ export async function buyShippingLabel(orderIds: string[]): Promise<ShippingLabe
     if (reason === "logistics_access_required") {
       throw new LogisticsAccessError(detail || undefined);
     }
-    throw new Error(`API error 409: ${detail || reason}`);
+    throw new Error(detail || reason);
   }
   return handleResponse(resp);
 }

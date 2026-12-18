@@ -41,9 +41,11 @@ function writeOrdersCache(orders: Order[], sync: OrderSyncInfo | null): void {
 // Hook
 // ---------------------------------------------------------------------------
 
-export function useOrdersCache(showToast: (message: string, type: "success" | "error") => void) {
+export function useOrdersCache(showToast: (message: string, type: "success" | "error") => void, enabled = true) {
   const cached = readOrdersCache();
   const hasCachedRef = useRef(!!cached);
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
   const [orders, setOrders] = useState<Order[]>(cached?.orders ?? []);
   const [syncInfo, setSyncInfo] = useState<OrderSyncInfo | null>(cached?.sync ?? null);
   const [loading, setLoading] = useState(!cached);
@@ -55,6 +57,7 @@ export function useOrdersCache(showToast: (message: string, type: "success" | "e
 
   const loadOrders = useCallback(
     async (force = false, revalidateAttempt = 0) => {
+      if (!enabledRef.current) return;
       const hasCached = hasCachedRef.current;
       if (!hasCached) setLoading(true);
       else setRefreshing(true);
@@ -99,5 +102,11 @@ export function useOrdersCache(showToast: (message: string, type: "success" | "e
     []
   );
 
-  return { orders, syncInfo, loading, refreshing: refreshing || revalidating, loadOrders } as const;
+  return {
+    orders,
+    syncInfo,
+    loading: enabled && loading,
+    refreshing: refreshing || revalidating,
+    loadOrders,
+  } as const;
 }

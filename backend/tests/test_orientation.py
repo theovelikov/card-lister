@@ -15,7 +15,9 @@ from app.services.orientation import orient_scan
 SCANS_DIR = Path(__file__).resolve().parent / "fixtures" / "scans"
 
 try:
-    from app.services.ocr import TESSERACT_AVAILABLE
+    from app.services.tesseract import tesseract_available
+
+    TESSERACT_AVAILABLE = tesseract_available()
 except ImportError:
     TESSERACT_AVAILABLE = False
 

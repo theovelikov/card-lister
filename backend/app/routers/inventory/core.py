@@ -16,6 +16,8 @@ from app.db.inventory_db import (
     total_count,
     update_storage_location,
 )
+from app.db.tcgplayer_db import get_latest_export_prices
+from app.db.tcgplayer_db import search_locations as search_tcgplayer_locations
 from app.services.ebay_inventory_cache import load_cache
 
 router = APIRouter()
@@ -55,7 +57,20 @@ async def search_inventory_endpoint(
         if item.get("resolved_condition"):
             row["condition"] = item["resolved_condition"]
 
-    return {"results": rows, "total": len(rows), "query": q}
+    tcg_rows = await asyncio.to_thread(search_tcgplayer_locations, q, limit, available_only)
+    if tcg_rows:
+        tcg_prices = await asyncio.to_thread(get_latest_export_prices)
+        for row in tcg_rows:
+            row.update(
+                channel="tcgplayer",
+                ebay_item_id="",
+                title="",
+                listed=True,
+                price=tcg_prices.get(row["tcgplayer_sku_id"]),
+            )
+
+    results = sorted(rows + tcg_rows, key=lambda r: (r.get("card_name") or r.get("title") or "").lower())[:limit]
+    return {"results": results, "total": len(results), "query": q}
 
 
 @router.get("/stats")

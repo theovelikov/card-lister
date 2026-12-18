@@ -31,6 +31,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 
 from app.db import credits_db
+from app.services import dev_mode
 from app.services.listing_credits.cycle import cycle_of, local_date, utc_iso
 from app.services.listing_credits.settings import CreditSettings, load_settings
 
@@ -181,6 +182,10 @@ def _headroom_sync(cfg: CreditSettings) -> tuple[int, str]:
     return ceiling - used, cycle
 
 
+def enforcing(cfg: CreditSettings) -> bool:
+    return cfg.enforcement_enabled and dev_mode.is_enabled()
+
+
 async def budget_headroom() -> int:
     """Credits still spendable this cycle before the hard ceiling."""
     cfg = await asyncio.to_thread(load_settings)
@@ -197,7 +202,7 @@ async def spend_gate(n: int = 1, *, purpose: str) -> None:
     if _override.get():
         return
     cfg = await asyncio.to_thread(load_settings)
-    if not cfg.enforcement_enabled:
+    if not enforcing(cfg):
         return
     headroom, cycle = await asyncio.to_thread(_headroom_sync, cfg)
     if n > headroom:
@@ -214,7 +219,7 @@ async def trim_to_budget(n: int, *, purpose: str) -> int:
     if _override.get():
         return n
     cfg = await asyncio.to_thread(load_settings)
-    if not cfg.enforcement_enabled:
+    if not enforcing(cfg):
         return n
     headroom, cycle = await asyncio.to_thread(_headroom_sync, cfg)
     allowed = max(0, min(n, headroom))

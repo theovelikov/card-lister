@@ -18,7 +18,7 @@ from urllib.parse import quote, unquote, urlencode
 import httpx
 
 from app.config import DATA_DIR, save_ebay_mode, settings
-from app.services import ebay_broker
+from app.services import dev_mode, ebay_broker
 from app.services.cache_store import JsonCacheFile
 
 logger = logging.getLogger(__name__)
@@ -41,14 +41,32 @@ SCOPES = [
     "https://api.ebay.com/oauth/api_scope/sell.analytics.readonly",  # traffic report
     "https://api.ebay.com/oauth/api_scope/sell.marketing",  # send offer to watchers
     "https://api.ebay.com/oauth/api_scope/sell.finances",  # fees / net proceeds
-    # In-app shipping labels (Logistics API).  Same re-consent caveat as above:
-    # tokens minted before this scope was added must be re-consented once — a
-    # plain refresh keeps the old scope set.  The Logistics API is additionally
-    # a white-list-only Limited Release, so having the scope granted is
-    # necessary but NOT sufficient; ebay_logistics.check_logistics_access()
-    # probes actual availability at runtime.
-    "https://api.ebay.com/oauth/api_scope/sell.logistics",  # buy shipping labels
 ]
+
+LOGISTICS_SCOPE = "https://api.ebay.com/oauth/api_scope/sell.logistics"
+
+NOT_CONNECTED = "Not connected to eBay. Connect your account in Settings → eBay Account."
+SIGN_IN_AGAIN = "Your eBay sign-in has expired or was revoked. Sign in to eBay again in Settings → eBay Account."
+
+
+class EbaySignInRequired(RuntimeError):
+    pass
+
+
+def requested_scopes() -> list[str]:
+    if dev_mode.is_enabled():
+        return [*SCOPES, LOGISTICS_SCOPE]
+    return list(SCOPES)
+
+
+def sandbox_allowed() -> bool:
+    return dev_mode.is_enabled() or bool(settings.ebay_sandbox_client_id)
+
+
+def leave_unusable_sandbox() -> None:
+    if settings.ebay_use_sandbox and not sandbox_allowed():
+        settings.ebay_use_sandbox = False
+        save_ebay_mode(False)
 
 
 def _token_file() -> Path:
@@ -66,6 +84,7 @@ class EbayTokens:
     refresh_token_expires_at: float = 0
     broker: bool = False
     broker_url: str = ""
+    reauth_required: bool = False
 
     @property
     def is_expired(self) -> bool:
@@ -81,6 +100,7 @@ class EbayTokens:
             "refresh_token_expires_at": self.refresh_token_expires_at,
             "broker": self.broker,
             "broker_url": self.broker_url,
+            "reauth_required": self.reauth_required,
         }
 
     @classmethod
@@ -94,6 +114,7 @@ class EbayTokens:
             refresh_token_expires_at=data.get("refresh_token_expires_at", 0),
             broker=bool(data.get("broker", False)),
             broker_url=str(data.get("broker_url") or ""),
+            reauth_required=bool(data.get("reauth_required", False)),
         )
 
 
@@ -138,7 +159,7 @@ def get_authorization_url(state: str) -> str:
         "client_id": settings.active_client_id,
         "response_type": "code",
         "redirect_uri": settings.active_ru_name,
-        "scope": " ".join(SCOPES),
+        "scope": " ".join(requested_scopes()),
         "state": state,
     }
     return f"{_auth_url_base()}?{urlencode(params, quote_via=quote)}"
@@ -248,6 +269,7 @@ async def refresh_access_token() -> EbayTokens | None:
             return None
         if resp.status_code != 200:
             logger.warning("eBay token refresh via broker failed (%s): %s", resp.status_code, _error_description(resp))
+            _mark_rejected(tokens, resp.status_code)
             return None
         return _apply_refresh(tokens, resp.json())
 
@@ -274,9 +296,16 @@ async def refresh_access_token() -> EbayTokens | None:
 
     if resp.status_code != 200:
         logger.warning("eBay token refresh failed (%s): %s", resp.status_code, resp.text)
+        _mark_rejected(tokens, resp.status_code)
         return None
 
     return _apply_refresh(tokens, resp.json())
+
+
+def _mark_rejected(tokens: EbayTokens, status_code: int) -> None:
+    if status_code in (400, 401) and not tokens.reauth_required:
+        tokens.reauth_required = True
+        _save_tokens(tokens)
 
 
 def _apply_refresh(tokens: EbayTokens, data: dict) -> EbayTokens:
@@ -284,6 +313,7 @@ def _apply_refresh(tokens: EbayTokens, data: dict) -> EbayTokens:
     tokens.access_token = data["access_token"]
     tokens.expires_at = time.time() + expires_in
     tokens.token_lifetime = expires_in
+    tokens.reauth_required = False
     _save_tokens(tokens)
     return tokens
 
@@ -302,12 +332,47 @@ async def get_user_token() -> str | None:
     return tokens.access_token
 
 
+def sign_in_required() -> EbaySignInRequired:
+    return EbaySignInRequired(SIGN_IN_AGAIN if _load_tokens() else NOT_CONNECTED)
+
+
+async def require_user_token() -> str:
+    token = await get_user_token()
+    if token:
+        return token
+    raise sign_in_required()
+
+
+def _needs_sign_in(tokens: EbayTokens) -> bool:
+    if tokens.reauth_required:
+        return True
+    if not tokens.is_expired:
+        return False
+    refresh_expired = 0 < tokens.refresh_token_expires_at <= time.time()
+    return not tokens.refresh_token or refresh_expired
+
+
+async def check_auth_status() -> dict:
+    tokens = await asyncio.to_thread(_load_tokens)
+    if tokens and tokens.is_expired and tokens.refresh_token:
+        await refresh_access_token()
+    return await asyncio.to_thread(get_auth_status)
+
+
 def get_auth_status() -> dict:
     """Return the current eBay auth connection status."""
     tokens = _load_tokens()
     if not tokens or not tokens.access_token:
         return {
             "connected": False,
+            "sandbox": settings.ebay_use_sandbox,
+        }
+    if _needs_sign_in(tokens):
+        return {
+            "connected": False,
+            "needs_sign_in": True,
+            "message": SIGN_IN_AGAIN,
+            "username": tokens.username or None,
             "sandbox": settings.ebay_use_sandbox,
         }
 

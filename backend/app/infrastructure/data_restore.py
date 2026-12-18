@@ -18,6 +18,8 @@ CARRY_OVER = (
     "card_images",
     "dev_mode.json",
     "ebay_keys.json",
+    "back_wear_model.npz",
+    "body_finish_model.npz",
 )
 
 

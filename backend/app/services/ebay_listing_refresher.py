@@ -347,7 +347,7 @@ async def _apply_credit_budget(item_ids: list[str], cache_map: dict[str, dict]) 
 
     Returns ``(kept_ids, skipped_results)``.
     """
-    from app.services.listing_credits.recorder import refresher_headroom
+    from app.services.listing_credits.recorder import enforcing, refresher_headroom
     from app.services.listing_credits.settings import load_settings
 
     if not item_ids:
@@ -355,7 +355,7 @@ async def _apply_credit_budget(item_ids: list[str], cache_map: dict[str, dict]) 
 
     try:
         cfg = await asyncio.to_thread(load_settings)
-        if not cfg.enforcement_enabled:
+        if not enforcing(cfg):
             return item_ids, []
         headroom = await refresher_headroom()
     except Exception as e:
@@ -620,10 +620,11 @@ async def _boundary_only_hard_tier(hard: list[str], candidates: list[dict]) -> t
     if not hard:
         return hard, 0
     try:
+        from app.services import dev_mode
         from app.services.listing_credits.settings import load_settings
 
         cfg = await asyncio.to_thread(load_settings)
-        if not cfg.only_relist_at_boundary:
+        if not cfg.only_relist_at_boundary or not dev_mode.is_enabled():
             return hard, 0
 
         from datetime import UTC as _UTC

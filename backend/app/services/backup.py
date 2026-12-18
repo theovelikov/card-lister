@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import re
 import shutil
 import sqlite3
 import stat
@@ -13,9 +15,14 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO
 
+import numpy as np
+
 from app.config import APP_VERSION, DATA_DIR
+from app.db.base import connect_readonly
 from app.infrastructure.data_restore import pending_dir
 from app.services.store_closing import SETTINGS_KEY as STORE_CLOSING_KEY
+
+logger = logging.getLogger(__name__)
 
 FORMAT_VERSION = 1
 MANIFEST = "manifest.json"
@@ -41,6 +48,10 @@ _SECRET_PREFIXES = ("ebay_tokens_", "ebay_keys")
 _EXCLUDED_DIRS = {"card_images", "raw_cache", "sku_backups"}
 _EXCLUDED_SUFFIXES = (".zst", ".tmp", ".pytest.json", ".pkl", ".pickle", ".npz", ".npy")
 _STORED_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".gif", ".zip", ".npz", ".pkl"}
+_TRAINED_MODELS = {"back_wear_model.npz", "body_finish_model.npz"}
+_WINDOWS = os.name == "nt"
+_WINDOWS_INVALID = re.compile(r'[<>:"|?*\x00-\x1f]')
+_WINDOWS_RESERVED = {"con", "prn", "aux", "nul", *(f"{d}{i}" for d in ("com", "lpt") for i in range(1, 10))}
 _SECRET_SETTINGS = ("web_push_vapid_private_key", "web_push_vapid_public_key")
 _INVENTORY_DB = "inventory.db"
 _WATCHER_SETTINGS = "watcher_settings.json"
@@ -59,6 +70,8 @@ def _normalized(part: str) -> str:
 
 
 def _is_excluded(relative: PurePosixPath) -> bool:
+    if len(relative.parts) == 1 and relative.name in _TRAINED_MODELS:
+        return False
     parts = [_normalized(part) for part in relative.parts]
     if parts[0] in _EXCLUDED_DIRS:
         return True
@@ -107,6 +120,22 @@ def _clear_pending_jobs(staging: Path) -> None:
         raise RestoreError("The backup's inventory database is damaged.") from exc
 
 
+def _is_numeric_model(path: Path) -> bool:
+    try:
+        with np.load(path, allow_pickle=False) as model:
+            return all(model[key].dtype.kind in "biufU" for key in model.files)
+    except (OSError, ValueError, zipfile.BadZipFile, zlib.error, EOFError):
+        return False
+
+
+def _drop_unreadable_models(staging: Path) -> None:
+    for name in _TRAINED_MODELS:
+        path = staging / name
+        if path.is_file() and not _is_numeric_model(path):
+            logger.warning("Restore skipped %s: it is not a usable trained model", name)
+            path.unlink()
+
+
 def _pause_watchers(staging: Path) -> None:
     path = staging / _WATCHER_SETTINGS
     if not path.is_file():
@@ -147,7 +176,7 @@ def _is_sqlite(path: Path) -> bool:
 
 
 def _sqlite_snapshot(source: Path, dest: Path) -> None:
-    src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+    src = connect_readonly(source)
     try:
         out = sqlite3.connect(str(dest))
         try:
@@ -184,9 +213,30 @@ def write_backup(target: BinaryIO, data_dir: Path | None = None) -> None:
                 archive.write(path, str(relative), compress_type=compression)
 
 
+def _windows_part(part: str) -> str:
+    part = _WINDOWS_INVALID.sub("_", part)
+    if part != part.rstrip(". "):
+        part = f"{part.rstrip('. ')}_"
+    if part.split(".", 1)[0].rstrip(" ").casefold() in _WINDOWS_RESERVED:
+        part = f"_{part}"
+    return part
+
+
+def restored_name_on_this_os(path: str) -> str | None:
+    if not _WINDOWS:
+        return None
+    return os.sep.join(_windows_part(part) for part in re.split(r"[\\/]", path))
+
+
+def _local_path(relative: PurePosixPath) -> PurePosixPath:
+    if not _WINDOWS:
+        return relative
+    return PurePosixPath(*(_windows_part(part) for part in relative.parts))
+
+
 def _safe_member_path(info: zipfile.ZipInfo) -> PurePosixPath | None:
     name = info.filename
-    if not name or "\\" in name or ":" in name or name.startswith("/"):
+    if not name or "\x00" in name or "\\" in name or name.startswith("/"):
         raise RestoreError(f"Backup contains an unsafe path: {name}")
     path = PurePosixPath(name)
     if any(not part.rstrip(". ") for part in path.parts):
@@ -266,7 +316,13 @@ def stage_restore(source: BinaryIO, data_dir: Path | None = None) -> Path:
         try:
             used = 0
             for info, relative in wanted:
-                dest = _staging_destination(staging, relative)
+                local = _local_path(relative)
+                dest = _staging_destination(staging, local)
+                if dest.exists():
+                    logger.warning("Restore skipped %s: it would overwrite %s on this computer", relative, local)
+                    continue
+                if local != relative:
+                    logger.info("Restore renamed %s to %s for this computer", relative, local)
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 try:
                     with archive.open(info) as src, dest.open("wb") as out:
@@ -275,6 +331,7 @@ def stage_restore(source: BinaryIO, data_dir: Path | None = None) -> Path:
                     raise RestoreError(f"The backup is damaged ({relative} could not be read).") from exc
             _clear_pending_jobs(staging)
             _pause_watchers(staging)
+            _drop_unreadable_models(staging)
             (staging / MANIFEST).write_text(json.dumps(manifest))
             pending = pending_dir(data_dir)
             if pending.exists():

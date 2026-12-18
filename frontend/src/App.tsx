@@ -71,7 +71,7 @@ function SessionRedirect() {
   const { state, isRestoringSession } = useAppState();
   if (isRestoringSession) return <LoadingScreen />;
   if (state.activeSessionId) {
-    return <Navigate to={`/review/${state.activeSessionId}`} replace />;
+    return <Navigate to={`/review/${encodeURIComponent(state.activeSessionId)}`} replace />;
   }
   return <Navigate to="/sessions" replace />;
 }
@@ -104,7 +104,7 @@ function AppRoutes() {
         <Route path="/grader" element={<GraderPage />} />
         {devMode && RestockPage && <Route path="/restock" element={<RestockPage />} />}
         <Route path="/more" element={<MorePage />} />
-        <Route path="/notifications" element={<NotificationsPage />} />
+        {devMode && <Route path="/notifications" element={<NotificationsPage />} />}
         <Route path="/settings" element={<SettingsPage />}>
           <Route index element={<Navigate to="listings" replace />} />
           <Route path="listings" element={<ListingsTab />} />
@@ -235,31 +235,33 @@ function AuthenticatedApp() {
                 <SidebarContent sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} />
               </nav>
 
-              <main className="relative flex-1 overflow-auto overscroll-contain bg-page">
-                <BackgroundOverlay />
-                <GlobalIdentificationPill />
-                <div className="relative z-10 min-h-full">
-                  {setup.showBanner && <LimitedModeBanner onResume={setup.resume} />}
-                  {/* Up-navigation for pushed routes, in the content rather
+              <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+                <main className="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-page">
+                  <BackgroundOverlay />
+                  <div className="relative z-10 min-h-full">
+                    {setup.showBanner && <LimitedModeBanner onResume={setup.resume} />}
+                    {/* Up-navigation for pushed routes, in the content rather
                         than in fixed chrome — it scrolls away once you're
                         reading, and doubles as the page title a phone would
                         otherwise never see. */}
-                  {showBack && (
-                    <div className="px-2 pt-2 md:hidden">
-                      <button
-                        onClick={() => navigate(-1)}
-                        className="-ml-1 flex h-8 items-center gap-0.5 rounded-lg pl-0.5 pr-2 text-[15px] font-semibold text-content-secondary active:bg-overlay/[0.08]"
-                      >
-                        <ChevronLeft size={20} />
-                        {routeTitle(location.pathname)}
-                      </button>
-                    </div>
-                  )}
-                  <ErrorBoundary>
-                    <AppRoutes />
-                  </ErrorBoundary>
-                </div>
-              </main>
+                    {showBack && (
+                      <div className="px-2 pt-2 md:hidden">
+                        <button
+                          onClick={() => navigate(-1)}
+                          className="-ml-1 flex h-8 items-center gap-0.5 rounded-lg pl-0.5 pr-2 text-[15px] font-semibold text-content-secondary active:bg-overlay/[0.08]"
+                        >
+                          <ChevronLeft size={20} />
+                          {routeTitle(location.pathname)}
+                        </button>
+                      </div>
+                    )}
+                    <ErrorBoundary>
+                      <AppRoutes />
+                    </ErrorBoundary>
+                  </div>
+                </main>
+                <GlobalIdentificationPill />
+              </div>
 
               <MobileTabBar />
             </div>

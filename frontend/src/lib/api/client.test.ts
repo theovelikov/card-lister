@@ -39,6 +39,29 @@ describe("handleResponse", () => {
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 403, responseBody: "not allowed" });
-    expect((error as Error).message).toBe("API error 403: not allowed");
+    expect((error as Error).message).toBe("not allowed");
+  });
+
+  it("shows only the detail of a FastAPI error", async () => {
+    const body = JSON.stringify({
+      detail: "Card database not installed. Download it from Settings to identify cards.",
+    });
+
+    const error = await handleResponse(new Response(body, { status: 409 })).catch((caught: unknown) => caught);
+
+    expect((error as Error).message).toBe("Card database not installed. Download it from Settings to identify cards.");
+    expect(error).toMatchObject({ status: 409, responseBody: body });
+  });
+
+  it("joins validation messages instead of dumping the payload", () => {
+    const body = JSON.stringify({ detail: [{ loc: ["body", "name"], msg: "Field required", type: "missing" }] });
+
+    expect(new ApiError(422, body).message).toBe("Field required");
+  });
+
+  it("never shows an HTML error page or unreadable JSON", () => {
+    expect(new ApiError(502, "<html><body>Bad gateway</body></html>").message).toBe("Request failed (error 502)");
+    expect(new ApiError(500, JSON.stringify({ error: "boom" })).message).toBe("Request failed (error 500)");
+    expect(new ApiError(500, "").message).toBe("Request failed (error 500)");
   });
 });

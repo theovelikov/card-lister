@@ -15,13 +15,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.services.ebay_auth import (
     SANDBOX_TOKEN_URL,
+    EbaySignInRequired,
     EbayTokens,
+    check_auth_status,
     disconnect,
     exchange_code_for_tokens,
     get_auth_status,
     get_authorization_url,
     get_user_token,
     refresh_access_token,
+    require_user_token,
     save_manual_tokens,
 )
 
@@ -299,3 +302,101 @@ class TestDisconnect:
         with _mock_settings(), _token_file_patch(tmp_path):
             disconnect()
         assert not (tmp_path / "tokens.json").exists()
+
+
+class TestRequestedScopes:
+    def test_public_user_is_not_asked_for_label_access(self):
+        with _mock_settings(), patch("app.services.ebay_auth.dev_mode.is_enabled", return_value=False):
+            url = get_authorization_url("state123")
+        assert "sell.logistics" not in url
+        assert "sell.inventory" in url
+
+    def test_developer_mode_keeps_label_access(self):
+        with _mock_settings(), patch("app.services.ebay_auth.dev_mode.is_enabled", return_value=True):
+            url = get_authorization_url("state123")
+        assert "sell.logistics" in url
+
+
+class TestSignInRequired:
+    @respx.mock
+    def test_rejected_refresh_reports_sign_in_needed(self, tmp_path):
+        _write_token_file(tmp_path, expires_at=time.time() - 100)
+        with _mock_settings(), _token_file_patch(tmp_path):
+            respx.post(SANDBOX_TOKEN_URL).mock(return_value=httpx.Response(400, json={"error": "invalid_grant"}))
+            status = asyncio.run(check_auth_status())
+        assert status["connected"] is False
+        assert status["needs_sign_in"] is True
+        assert "Sign in to eBay again" in status["message"]
+        assert status["username"] == "testuser"
+
+    @respx.mock
+    def test_network_failure_keeps_connection(self, tmp_path):
+        _write_token_file(tmp_path, expires_at=time.time() - 100)
+        with _mock_settings(), _token_file_patch(tmp_path):
+            respx.post(SANDBOX_TOKEN_URL).mock(return_value=httpx.Response(503, text="down"))
+            status = asyncio.run(check_auth_status())
+        assert status["connected"] is True
+
+    @respx.mock
+    def test_successful_refresh_clears_the_flag(self, tmp_path):
+        _write_token_file(tmp_path, expires_at=time.time() - 100, reauth_required=True)
+        with _mock_settings(), _token_file_patch(tmp_path):
+            respx.post(SANDBOX_TOKEN_URL).mock(
+                return_value=httpx.Response(200, json={"access_token": "fresh", "expires_in": 7200})
+            )
+            status = asyncio.run(check_auth_status())
+        assert status["connected"] is True
+        assert json.loads((tmp_path / "tokens.json").read_text())["reauth_required"] is False
+
+    def test_expired_refresh_token_needs_sign_in(self, tmp_path):
+        _write_token_file(tmp_path, expires_at=time.time() - 100, refresh_token_expires_at=time.time() - 10)
+        with _mock_settings(), _token_file_patch(tmp_path):
+            status = get_auth_status()
+        assert status["connected"] is False
+        assert status["needs_sign_in"] is True
+
+    def test_require_user_token_says_sign_in_again(self, tmp_path):
+        _write_token_file(tmp_path, expires_at=time.time() - 100, reauth_required=True)
+        with (
+            _mock_settings(),
+            _token_file_patch(tmp_path),
+            patch("app.services.ebay_auth.refresh_access_token", return_value=None),
+            pytest.raises(EbaySignInRequired, match="Sign in to eBay again"),
+        ):
+            asyncio.run(require_user_token())
+
+    def test_require_user_token_without_tokens_says_connect(self, tmp_path):
+        with (
+            _mock_settings(),
+            _token_file_patch(tmp_path),
+            pytest.raises(EbaySignInRequired, match="Not connected"),
+        ):
+            asyncio.run(require_user_token())
+
+
+class TestSandboxGuard:
+    def test_public_user_leaves_sandbox_without_sandbox_keys(self):
+        saved = []
+        with (
+            patch("app.services.ebay_auth.settings", ebay_use_sandbox=True, ebay_sandbox_client_id=""),
+            patch("app.services.ebay_auth.dev_mode.is_enabled", return_value=False),
+            patch("app.services.ebay_auth.save_ebay_mode", saved.append),
+        ):
+            from app.services.ebay_auth import leave_unusable_sandbox, settings
+
+            leave_unusable_sandbox()
+            assert settings.ebay_use_sandbox is False
+        assert saved == [False]
+
+    def test_developer_mode_keeps_sandbox(self):
+        saved = []
+        with (
+            patch("app.services.ebay_auth.settings", ebay_use_sandbox=True, ebay_sandbox_client_id=""),
+            patch("app.services.ebay_auth.dev_mode.is_enabled", return_value=True),
+            patch("app.services.ebay_auth.save_ebay_mode", saved.append),
+        ):
+            from app.services.ebay_auth import leave_unusable_sandbox, settings
+
+            leave_unusable_sandbox()
+            assert settings.ebay_use_sandbox is True
+        assert saved == []

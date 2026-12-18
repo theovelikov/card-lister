@@ -2,9 +2,11 @@
 
 import csv
 import io
+import json
 import sys
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -25,6 +27,9 @@ from app.services.ebay_export import (
     export_csv as ebay_export_csv,
 )
 from app.services.tcgplayer_export import (
+    CSV_HEADERS as TCG_CSV_HEADERS,
+)
+from app.services.tcgplayer_export import (
     _extract_total as tcp_extract_total,
 )
 from app.services.tcgplayer_export import (
@@ -41,6 +46,9 @@ from app.services.tcgplayer_export import (
 )
 from app.services.tcgplayer_export import (
     _totals_compatible as tcp_totals_compatible,
+)
+from app.services.tcgplayer_export import (
+    build_export as tcp_build_export,
 )
 from app.services.tcgplayer_export import (
     export_csv as tcp_export_csv,
@@ -1048,3 +1056,117 @@ class TestExportRouter:
             resp = app_client.get("/api/export/ebay-api/status")
         assert resp.status_code == 200
         assert resp.json()["can_publish"] is False
+
+
+def _promo_sku_db() -> _SKUDatabase:
+    db = _SKUDatabase()
+    row = {h: "" for h in TCG_CSV_HEADERS}
+    row.update(
+        {
+            "TCGplayer Id": "5486145",
+            "Product Line": "Pokemon",
+            "Set Name": "SWSH: Sword & Shield Promo Cards",
+            "Product Name": "Lucario V - SWSH213",
+            "Number": "SWSH213",
+            "Rarity": "Promo",
+            "Condition": "Near Mint Holofoil",
+            "_catalog_total": None,
+        }
+    )
+    db.add(row, "SWSH213")
+    return db
+
+
+def _lucario_promo():
+    return _make_card(
+        id="swshp-SWSH213",
+        name="Lucario V",
+        number="SWSH213",
+        set_id="swshp",
+        set_name="SWSH Black Star Promos",
+        set_printed_total=307,
+    )
+
+
+class TestTCGPlayerSkippedCards:
+    def test_black_star_promo_matches_tcgplayer_promo_set(self):
+        item = _make_listing_item(card=_lucario_promo(), finish="Holo", price=4.0)
+        with patch("app.services.tcgplayer_export._get_sku_db", return_value=_promo_sku_db()):
+            export = tcp_build_export([item], _make_settings())
+        rows = list(csv.DictReader(io.StringIO(export.csv)))
+        assert [r["TCGplayer Id"] for r in rows] == ["5486145"]
+        assert export.exported == [item]
+        assert export.skipped == []
+
+    def test_unmatched_and_magic_cards_are_reported(self):
+        unknown = _make_listing_item(card=_make_card(name="Ghost", number="999", set_name="Nowhere"))
+        magic = _make_listing_item(card=_make_card(name="Cloudseeder", number="57", set_id="tsr", game="mtg"))
+        with patch("app.services.tcgplayer_export._get_sku_db", return_value=_promo_sku_db()):
+            export = tcp_build_export([unknown, magic], _make_settings())
+        assert export.exported == []
+        assert [(s.name, s.reason) for s in export.skipped] == [
+            ("Ghost", "no TCGplayer product matches this set, number and finish"),
+            ("Cloudseeder", "TCGplayer export covers Pokemon cards only"),
+        ]
+
+    def test_router_reports_skipped_and_records_only_exported(self, app_client):
+        lucario = _make_listing_item(card=_lucario_promo(), finish="Holo", price=4.0)
+        ghost = _make_listing_item(card=_make_card(name="Ghost", number="999", set_name="Nowhere"), price=1.0)
+        body = {
+            "items": [lucario.model_dump(), ghost.model_dump()],
+            "settings": _make_settings().model_dump(),
+            "record_inventory": True,
+            "session_id": "s1",
+        }
+        with (
+            patch("app.services.tcgplayer_export._get_sku_db", return_value=_promo_sku_db()),
+            patch("app.services.tcgplayer_inventory.record_export") as record,
+            patch("app.routers.export._save_latest_tcgplayer_csv"),
+        ):
+            resp = app_client.post("/api/export/tcgplayer/csv", json=body)
+        assert resp.status_code == 200
+        assert "5486145" in resp.text
+        skipped = json.loads(unquote(resp.headers["x-tcgplayer-skipped"]))
+        assert [s["name"] for s in skipped] == ["Ghost"]
+        recorded_items = record.call_args.kwargs["items"]
+        assert [i.card.name for i in recorded_items] == ["Lucario V"]
+
+    def test_router_caps_skipped_details_but_lists_every_index(self, app_client):
+        lucario = _make_listing_item(card=_lucario_promo(), finish="Holo", price=4.0)
+        ghosts = [
+            _make_listing_item(card=_make_card(name=f"Ghost {n}", number="999", set_name="Nowhere"), price=1.0)
+            for n in range(200)
+        ]
+        body = {
+            "items": [lucario.model_dump(), *(g.model_dump() for g in ghosts)],
+            "settings": _make_settings().model_dump(),
+        }
+        with (
+            patch("app.services.tcgplayer_export._get_sku_db", return_value=_promo_sku_db()),
+            patch("app.routers.export._save_latest_tcgplayer_csv"),
+        ):
+            resp = app_client.post("/api/export/tcgplayer/csv", json=body)
+        assert resp.status_code == 200
+        assert len(resp.headers["x-tcgplayer-skipped"]) < 8192
+        assert len(json.loads(unquote(resp.headers["x-tcgplayer-skipped"]))) == 25
+        assert resp.headers["x-tcgplayer-skipped-count"] == "200"
+        assert resp.headers["x-tcgplayer-skipped-indexes"].split(",") == [str(i) for i in range(1, 201)]
+
+    def test_router_rejects_export_with_no_matches(self, app_client):
+        ghost = _make_listing_item(card=_make_card(name="Ghost", number="999", set_name="Nowhere"), price=1.0)
+        body = {
+            "items": [ghost.model_dump()],
+            "settings": _make_settings().model_dump(),
+            "record_inventory": True,
+            "session_id": "s1",
+        }
+        with (
+            patch("app.services.tcgplayer_export._get_sku_db", return_value=_promo_sku_db()),
+            patch("app.services.tcgplayer_inventory.record_export") as record,
+            patch("app.routers.export._save_latest_tcgplayer_csv") as save,
+        ):
+            resp = app_client.post("/api/export/tcgplayer/csv", json=body)
+        assert resp.status_code == 422
+        assert [s["name"] for s in resp.json()["detail"]["skipped"]] == ["Ghost"]
+        record.assert_not_called()
+        save.assert_not_called()

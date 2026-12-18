@@ -246,7 +246,7 @@ class TestSetNumberMemo:
 
 class TestTesseractTimeout:
     def test_timeout_yields_none_without_raising(self, monkeypatch):
-        if not ocr_mod.TESSERACT_AVAILABLE:
+        if not ocr_mod.tesseract_available():
             import pytest
 
             pytest.skip("Tesseract not installed")

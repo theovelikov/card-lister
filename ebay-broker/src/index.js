@@ -10,7 +10,6 @@ export const SCOPES = [
   "https://api.ebay.com/oauth/api_scope/sell.analytics.readonly",
   "https://api.ebay.com/oauth/api_scope/sell.marketing",
   "https://api.ebay.com/oauth/api_scope/sell.finances",
-  "https://api.ebay.com/oauth/api_scope/sell.logistics",
 ];
 
 const STATE_PATTERN = /^[A-Za-z0-9._~-]{8,256}$/;

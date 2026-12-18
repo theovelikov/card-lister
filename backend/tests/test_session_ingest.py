@@ -101,8 +101,9 @@ def _create(client, **body) -> str:
     return resp.json()["sessionId"]
 
 
-def _upload(client, session_id: str, start_index: int, names: list[str]):
-    files = [("files", (name, _jpeg(), "image/jpeg")) for name in names]
+def _upload(client, session_id: str, start_index: int, names: list[str], colors: dict[str, tuple] | None = None):
+    colors = colors or {}
+    files = [("files", (name, _jpeg(*([colors[name]] if name in colors else [])), "image/jpeg")) for name in names]
     resp = client.post(
         f"/api/session-store/{session_id}/scans",
         data={"start_index": str(start_index)},
@@ -368,6 +369,97 @@ class TestIngestJob:
         assert all(c["status"] == "identified" for c in _cards(ingest_client, session_id))
 
 
+_SLOW = (20, 20, 220)
+
+
+@pytest.fixture
+def slow_card(ingest_client, monkeypatch):
+    monkeypatch.setattr(session_ingest, "PERSIST_INTERVAL_SECONDS", 0.0)
+    release = threading.Event()
+    fast = ingest_client.identifier.identify.return_value
+
+    def identify(image, **kwargs):
+        if image.getpixel((30, 45))[2] > 150:
+            release.wait(timeout=20)
+        return fast
+
+    ingest_client.identifier.identify.side_effect = identify
+    yield release
+    release.set()
+
+
+def _wait_for(client, session_id: str, predicate, timeout: float = 10.0) -> dict:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        progress = client.get(f"/api/session-store/{session_id}/status").json()
+        if predicate(progress):
+            return progress
+        time.sleep(0.05)
+    raise AssertionError(client.get(f"/api/session-store/{session_id}/status").json())
+
+
+class TestSlowCards:
+    def test_finished_cards_land_while_a_slow_one_is_still_identifying(self, ingest_client, slow_card):
+        session_id = _create(ingest_client)
+        _upload(ingest_client, session_id, 0, ["a.jpg", "slow.jpg", "c.jpg"], {"slow.jpg": _SLOW})
+        _start(ingest_client, session_id)
+
+        progress = _wait_for(ingest_client, session_id, lambda p: p["identified"] == 2)
+        assert progress["status"] == "identifying"
+        assert progress["pending"] == 1
+
+        slow_card.set()
+        assert _wait_ready(ingest_client, session_id)["identified"] == 3
+
+    def test_skipping_a_stuck_card_finishes_the_drop_and_frees_the_queue(self, ingest_client, slow_card):
+        stuck_id = _create(ingest_client)
+        _upload(ingest_client, stuck_id, 0, ["a.jpg", "slow.jpg"], {"slow.jpg": _SLOW})
+        _start(ingest_client, stuck_id)
+        _wait_for(ingest_client, stuck_id, lambda p: p["identified"] == 1)
+
+        queued_id = _create(ingest_client)
+        _upload(ingest_client, queued_id, 0, ["b.jpg"])
+        _start(ingest_client, queued_id)
+
+        slow = next(c for c in _cards(ingest_client, stuck_id) if c["status"] == "pending")
+        resp = ingest_client.post(f"/api/session-store/{stuck_id}/ingest/skip", json={"cardIds": [slow["id"]]})
+        assert resp.json() == {"skipped": 1, "pending": 0}
+
+        assert _wait_ready(ingest_client, stuck_id, timeout=10)["total"] == 1
+        assert _wait_ready(ingest_client, queued_id, timeout=10)["identified"] == 1
+        assert not slow_card.is_set()
+        assert [c["status"] for c in _cards(ingest_client, stuck_id)] == ["identified"]
+        assert _start(ingest_client, stuck_id)["added"] == 0
+
+    def test_stop_skips_every_pending_card_of_a_stalled_drop(self, ingest_client):
+        session_id = _create(ingest_client)
+        _upload(ingest_client, session_id, 0, ["a.jpg", "b.jpg"])
+        _start(ingest_client, session_id)
+        _wait_ready(ingest_client, session_id)
+
+        store = session_store_db.get_session_store()
+        session = _run(store.get_session("test-user", session_id))
+        session["cards"][1]["status"] = "pending"
+        session["cards"][1].pop("result", None)
+        _run(store.upsert_session("test-user", session, session_store_db._build_summary(session), "failed"))
+
+        resp = ingest_client.post(f"/api/session-store/{session_id}/ingest/skip", json={"cardIds": []})
+        assert resp.json() == {"skipped": 1, "pending": 0}
+        progress = ingest_client.get(f"/api/session-store/{session_id}/status").json()
+        assert (progress["status"], progress["total"], progress["pending"]) == ("ready", 1, 0)
+
+    def test_identified_cards_cannot_be_skipped(self, ingest_client):
+        session_id = _create(ingest_client)
+        _upload(ingest_client, session_id, 0, ["a.jpg"])
+        _start(ingest_client, session_id)
+        _wait_ready(ingest_client, session_id)
+
+        card_id = _cards(ingest_client, session_id)[0]["id"]
+        resp = ingest_client.post(f"/api/session-store/{session_id}/ingest/skip", json={"cardIds": [card_id]})
+        assert resp.json() == {"skipped": 0, "pending": 0}
+        assert len(_cards(ingest_client, session_id)) == 1
+
+
 class TestClientSavesCannotOrphanScans:
     """A client rebuilds the session from its own model on every save, and that
     model has no room for the ingest bookkeeping. Losing it severed cards from
@@ -432,6 +524,24 @@ class TestClientSavesCannotOrphanScans:
         assert len(cards) == 2
         assert all(c["status"] == "identified" for c in cards)
         assert [(c["ingestFront"], c["ingestBack"]) for c in cards] == [(0, 1), (2, 3)]
+
+    def test_a_card_removed_in_review_is_not_resurrected_by_a_resume(self, ingest_client):
+        session_id = _create(ingest_client)
+        _upload(ingest_client, session_id, 0, ["a.jpg", "b.jpg"])
+        _start(ingest_client, session_id)
+        _wait_ready(ingest_client, session_id)
+
+        session = self._stripped(ingest_client.get(f"/api/session-store/{session_id}").json())
+        session["cards"] = session["cards"][:1]
+        resp = ingest_client.put(
+            f"/api/session-store/{session_id}",
+            json={"session": session, "summary": {"name": session["name"], "cardCount": 1, "identifiedCount": 1}},
+        )
+        assert resp.status_code == 200, resp.text
+
+        assert _start(ingest_client, session_id)["added"] == 0
+        _wait_ready(ingest_client, session_id)
+        assert len(_cards(ingest_client, session_id)) == 1
 
     def test_scans_the_server_never_stored_are_left_alone(self, ingest_client):
         """Watcher, legacy and combined sessions have no uploaded scans, so
@@ -525,3 +635,4 @@ class TestOnlyImagesReachUploads:
         session_dir = tmp_path / "data" / "uploads" / "sessions" / "test-user" / session_id
         assert sorted(p.name for p in session_dir.iterdir()) == ["raw"]
         ingest_client.identifier.identify.assert_not_called()
+        assert _cards(ingest_client, session_id)[0]["errorReason"] == "unreadable"

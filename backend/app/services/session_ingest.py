@@ -31,7 +31,7 @@ import shutil
 import threading
 import time
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -57,6 +57,7 @@ logger = logging.getLogger(__name__)
 # 500-card drop can't lock the scanner out for the length of the whole job.
 SLICE_SIZE = 16
 SLICE_WORKERS = 4
+PERSIST_INTERVAL_SECONDS = 2.0
 
 # Give up waiting for the watcher's lock rather than wedging the job forever.
 LOCK_WAIT_SECONDS = 600
@@ -80,6 +81,7 @@ _SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]")
 # Threads currently identifying, keyed by (user_id, session_id).
 _jobs: dict[tuple[str, str], threading.Thread] = {}
 _jobs_lock = threading.Lock()
+_skipped: dict[tuple[str, str], set[str]] = {}
 
 # One drop identifies at a time. Jobs used to run fully in parallel and fight
 # each other for the watcher's (non-FIFO) processing lock a slice at a time;
@@ -365,6 +367,8 @@ def build_placeholders(user_id: str, session_id: str, session: dict) -> list[dic
             if isinstance(idx, int):
                 covered.add(idx)
 
+    covered.update(i for i in ingest.get("removedScans") or [] if isinstance(i, int))
+
     fresh = [(i, p) for i, p in _stored_scans(user_id, session_id) if i not in covered]
     pairs: list[tuple[tuple[int, Path], tuple[int, Path] | None]] = []
     if front_back:
@@ -443,6 +447,7 @@ def _identify_card(
     if front_path is None:
         logger.error("Scan for card %s in session %s is missing from disk", card.get("id"), session_id)
         card["status"] = "error"
+        card["errorReason"] = "unreadable"
         return card
 
     back_index = card.get("ingestBack")
@@ -477,6 +482,7 @@ def _identify_card(
     elif not save_enhanced_preview(front_path, front_dest):
         logger.error("Scan for card %s in session %s is not a readable image", card.get("id"), session_id)
         card["status"] = "error"
+        card["errorReason"] = "unreadable"
         return card
     card["preview"] = _url(user_id, session_id, front_path.name, raw=False)
 
@@ -610,6 +616,74 @@ def _wait_for_ingest_gate() -> bool:
     return True
 
 
+def skip_cards(user_id: str, session_id: str, card_ids: set[str]) -> None:
+    with _jobs_lock:
+        _skipped.setdefault((user_id, session_id), set()).update(card_ids)
+
+
+def _skipped_ids(user_id: str, session_id: str) -> set[str]:
+    with _jobs_lock:
+        return set(_skipped.get((user_id, session_id), ()))
+
+
+def record_removed_scans(ingest: dict, cards: list[dict]) -> None:
+    scans = {
+        card[marker] for card in cards for marker in ("ingestFront", "ingestBack") if isinstance(card.get(marker), int)
+    }
+    if scans:
+        ingest["removedScans"] = sorted(scans | set(ingest.get("removedScans") or []))
+
+
+def remove_skipped_cards(session: dict, card_ids: set[str]) -> int:
+    cards = session.get("cards", [])
+    removed = [c for c in cards if c.get("id") in card_ids]
+    if not removed:
+        return 0
+    record_removed_scans(session.setdefault("ingest", {}), removed)
+    session["cards"] = [c for c in cards if c.get("id") not in card_ids]
+    for upload in session.get("sessions") or []:
+        if isinstance(upload, dict) and isinstance(upload.get("cardIds"), list):
+            upload["cardIds"] = [cid for cid in upload["cardIds"] if cid not in card_ids]
+    return len(removed)
+
+
+def _merge_finished(user_id: str, session_id: str, finished: list[dict]) -> bool:
+    _enrich_slice(finished)
+    latest = _run_sync(lambda: get_session_store().get_session(user_id, session_id))
+    if latest is None:
+        return False
+    done = {c["id"]: c for c in finished}
+    latest["cards"] = [done.get(c.get("id"), c) for c in latest.get("cards", [])]
+    remove_skipped_cards(latest, _skipped_ids(user_id, session_id))
+    _persist(user_id, latest, SESSION_IDENTIFYING)
+    return True
+
+
+def _identify_slice(user_id: str, session_id: str, batch: list[dict], work) -> bool:
+    pool = ThreadPoolExecutor(max_workers=SLICE_WORKERS, thread_name_prefix="ingest")
+    try:
+        futures: dict[Future, str] = {pool.submit(work, card): card["id"] for card in batch}
+        waiting = set(futures)
+        finished: list[dict] = []
+        last_persist = time.monotonic()
+        while waiting:
+            done, waiting = wait(waiting, timeout=1, return_when=FIRST_COMPLETED)
+            finished.extend(future.result() for future in done)
+            skipped = _skipped_ids(user_id, session_id)
+            for future in [f for f in waiting if futures[f] in skipped]:
+                future.cancel()
+                waiting.discard(future)
+            due = time.monotonic() - last_persist >= PERSIST_INTERVAL_SECONDS
+            if finished and (due or not waiting):
+                if not _merge_finished(user_id, session_id, finished):
+                    return False
+                finished = []
+                last_persist = time.monotonic()
+        return True
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
 def _run_job(user_id: str, session_id: str) -> None:
     from app.services.identification import CardIdentifier
 
@@ -628,7 +702,8 @@ def _run_job(user_id: str, session_id: str) -> None:
             if session is None:
                 logger.info("Ingest session %s vanished; stopping job", session_id)
                 return
-            pending = [c for c in session.get("cards", []) if c.get("status") == "pending"]
+            skipped = _skipped_ids(user_id, session_id)
+            pending = [c for c in session.get("cards", []) if c.get("status") == "pending" and c["id"] not in skipped]
             if not pending:
                 break
 
@@ -662,6 +737,8 @@ def _run_job(user_id: str, session_id: str) -> None:
                 continue
             lock_timeouts = 0
             try:
+                skipped = _skipped_ids(user_id, session_id)
+                batch = [c for c in batch if c["id"] not in skipped]
                 work = partial(
                     _identify_card,
                     user_id,
@@ -671,24 +748,14 @@ def _run_job(user_id: str, session_id: str) -> None:
                     condition_on=condition_on,
                     finish_on=finish_on,
                 )
-                with ThreadPoolExecutor(max_workers=SLICE_WORKERS, thread_name_prefix="ingest") as pool:
-                    list(pool.map(work, batch))
+                if batch and not _identify_slice(user_id, session_id, batch, work):
+                    return
             finally:
                 _release_processing_lock()
 
-            _enrich_slice(batch)
-
-            # Re-read before writing: the user may have edited an earlier card
-            # through the review page while this slice was identifying.
-            latest = _run_sync(lambda: get_session_store().get_session(user_id, session_id))
-            if latest is None:
-                return
-            done = {c["id"]: c for c in batch}
-            latest["cards"] = [done.get(c.get("id"), c) for c in latest.get("cards", [])]
-            _persist(user_id, latest, SESSION_IDENTIFYING)
-
         final = _run_sync(lambda: get_session_store().get_session(user_id, session_id))
         if final is not None:
+            remove_skipped_cards(final, _skipped_ids(user_id, session_id))
             _persist(user_id, final, SESSION_READY)
         logger.info("Ingest finished for session %s", session_id)
     except Exception:
@@ -702,6 +769,7 @@ def _run_job(user_id: str, session_id: str) -> None:
             _ingest_gate.release()
         with _jobs_lock:
             _jobs.pop((user_id, session_id), None)
+            _skipped.pop((user_id, session_id), None)
 
 
 def start_job(user_id: str, session_id: str) -> bool:

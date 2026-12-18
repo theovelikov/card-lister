@@ -40,6 +40,7 @@ from app.services.ebay_listing_dedup import (
     fetch_existing_titles_parallel,
     generate_varied_title,
 )
+from app.services.price_enrichment import compute_listing_price
 from app.services.retry import request_with_retries
 
 logger = logging.getLogger(__name__)
@@ -162,8 +163,8 @@ def compute_offer_price(
     listed price and cached price can never drift.
     """
     price = item.price
-    if price is None and item.card.tcgplayer_price_market:
-        price = item.card.tcgplayer_price_market + export_settings.pricing_adjustment
+    if price is None:
+        price = compute_listing_price(item.card, export_settings, item.condition, item.finish)
     if price is None:
         price = export_settings.floor_price
     return price

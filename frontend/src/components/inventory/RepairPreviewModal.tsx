@@ -1,4 +1,5 @@
 import { Modal } from "@/components/ui/Modal";
+import { useAppInfo } from "@/hooks/useAppInfo";
 import { codeField, matchesQuery, textField } from "@/lib/fuzzySearch";
 import type {
   AvailableMismatch,
@@ -84,6 +85,7 @@ export function RepairPreviewModal({
   onEdit,
   onClose,
 }: RepairPreviewModalProps) {
+  const { devMode } = useAppInfo();
   const orphanCount = repairPreview.length + unmatchedOrphans.length;
   const ebayUnder = availableMismatches.filter((m) => m.direction === "ebay_under");
   const ebayOver = availableMismatches.filter((m) => m.direction === "ebay_over");
@@ -386,20 +388,22 @@ export function RepairPreviewModal({
                         {u.available_rows} available row{u.available_rows !== 1 && "s"} · no similar active listing
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onQueueRelist([u.ebay_item_id])}
-                      disabled={repairAction !== "idle" || !u.db_row_ids?.length}
-                      title="Add this ended listing to the fee-safe relist queue"
-                      className="flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-amber-500/40 px-2.5 py-1.5 text-xs font-medium text-amber-400 transition-colors hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {repairAction === "queueing-relist" ? (
-                        <Loader2 size={12} className="animate-spin" />
-                      ) : (
-                        <RotateCcw size={12} />
-                      )}
-                      Queue relist
-                    </button>
+                    {devMode && (
+                      <button
+                        type="button"
+                        onClick={() => onQueueRelist([u.ebay_item_id])}
+                        disabled={repairAction !== "idle" || !u.db_row_ids?.length}
+                        title="Add this ended listing to the fee-safe relist queue"
+                        className="flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-amber-500/40 px-2.5 py-1.5 text-xs font-medium text-amber-400 transition-colors hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {repairAction === "queueing-relist" ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          <RotateCcw size={12} />
+                        )}
+                        Queue relist
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -677,12 +681,13 @@ export function RepairPreviewModal({
             (showOrphans ? repairPreview.length : 0) +
             (showQty ? fixableQty : 0) +
             (showFalseEnded ? falseEnded.length : 0);
-          const queueableIds = showOrphans
-            ? [
-                ...repairPreview.map((proposal) => proposal.old_item_id),
-                ...unmatchedOrphans.map((orphan) => orphan.ebay_item_id),
-              ]
-            : [];
+          const queueableIds =
+            devMode && showOrphans
+              ? [
+                  ...repairPreview.map((proposal) => proposal.old_item_id),
+                  ...unmatchedOrphans.map((orphan) => orphan.ebay_item_id),
+                ]
+              : [];
           const visibleTypes: string[] = [];
           if (showOrphans && repairPreview.length > 0) visibleTypes.push("orphans");
           if (showQty && fixableQty > 0) visibleTypes.push("qty");

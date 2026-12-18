@@ -1,8 +1,9 @@
 const fs = require("node:fs");
 const net = require("node:net");
 const path = require("node:path");
-const { execFile, execFileSync, spawn } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
 const { app } = require("electron");
+const { stopBackend } = require("./engineStop");
 
 const PREFERRED_PORT = 47615;
 const HEALTH_TIMEOUT_MS = 180000;
@@ -128,19 +129,6 @@ async function waitForHealth(url, child) {
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
   throw new Error("The Card Lister engine did not start within 3 minutes.");
-}
-
-function stopBackend(child) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
-  if (isWindows) {
-    execFile("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {});
-  } else {
-    child.kill("SIGTERM");
-    setTimeout(() => {
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-    }, 8000).unref();
-  }
-  return child.exited;
 }
 
 module.exports = { startBackend, waitForHealth, stopBackend };

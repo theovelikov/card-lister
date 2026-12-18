@@ -37,18 +37,28 @@ def _data_dir(root: Path) -> Path:
     return data
 
 
-@pytest.mark.parametrize(
-    "name",
-    ["C:/evil.txt", "C:evil.txt", "uploads/c:/evil.txt", "uploads/a:stream", "uploads\\evil.txt", "a/../../evil.txt"],
-)
-def test_restore_rejects_drive_letters_colons_and_backslashes(tmp_path, name):
+@pytest.mark.parametrize("name", ["a/../../evil.txt", "/etc/evil.txt", "uploads/../../evil.txt", "uploads\\evil.txt"])
+def test_restore_rejects_paths_that_leave_the_data_folder(tmp_path, name):
     data = _data_dir(tmp_path)
     with pytest.raises(backup.RestoreError):
         backup.stage_restore(_zip({name: b"x"}), data)
     assert not pending_dir(data).exists()
 
 
-def test_restore_skips_pickles_models_and_rebuildable_caches(tmp_path):
+@pytest.mark.parametrize("windows", [False, True])
+@pytest.mark.parametrize("name", ["C:/evil.txt", "C:evil.txt", "uploads/c:/evil.txt", "uploads/a:stream"])
+def test_restore_keeps_drive_letters_and_colons_inside_staging(tmp_path, monkeypatch, name, windows):
+    monkeypatch.setattr(backup, "_WINDOWS", windows)
+    data = _data_dir(tmp_path)
+    pending = backup.stage_restore(_zip({name: b"x"}), data)
+    staged = [p for p in pending.rglob("*") if p.is_file() and p.name != "manifest.json"]
+    assert len(staged) == 1
+    assert staged[0].resolve().is_relative_to(pending.resolve())
+    if windows:
+        assert ":" not in staged[0].relative_to(pending).as_posix()
+
+
+def test_restore_skips_pickles_bad_models_and_rebuildable_caches(tmp_path):
     data = _data_dir(tmp_path)
     archive = _zip(
         {
@@ -58,6 +68,7 @@ def test_restore_skips_pickles_models_and_rebuildable_caches(tmp_path):
             "other_cache.pickle": b"evil pickle",
             "back_wear_model.npz": b"evil model",
             "body_finish_model.npz": b"evil model",
+            "back_diff_template.npz": b"template",
             "cards.db": b"cards",
             "cards.db-wal": b"wal",
             "backup.db.zst": b"zst",
@@ -70,10 +81,12 @@ def test_restore_skips_pickles_models_and_rebuildable_caches(tmp_path):
     assert files == ["inventory.db", "manifest.json", "uploads/scan.png"]
 
 
-def test_backup_leaves_out_pickles_and_models(tmp_path):
+def test_backup_leaves_out_pickles_and_untrained_models(tmp_path):
     data = _data_dir(tmp_path)
     (data / "cardkingdom_pricelist.pkl").write_bytes(b"p")
-    (data / "back_wear_model.npz").write_bytes(b"m")
+    (data / "back_diff_template.npz").write_bytes(b"m")
+    (data / "uploads").mkdir()
+    (data / "uploads" / "back_wear_model.npz").write_bytes(b"m")
     buf = io.BytesIO()
     backup.write_backup(buf, data)
     assert set(zipfile.ZipFile(buf).namelist()) == {"manifest.json", "inventory.db"}

@@ -13,13 +13,14 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from app.services.ocr import TESSERACT_AVAILABLE, _extract_set_number_from_region
+from app.services.ocr import _extract_set_number_from_region
 from app.services.preprocessing import crop_set_number_region, extract_card_from_scan
+from app.services.tesseract import tesseract_available
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "scans"
 _SET_NUMBER_RE = re.compile(r"(\d+)\s*/\s*(\d+)")
 
-pytestmark = pytest.mark.skipif(not TESSERACT_AVAILABLE, reason="Tesseract not installed")
+pytestmark = pytest.mark.skipif(not tesseract_available(), reason="Tesseract not installed")
 
 
 def _ocr_set_number(fixture_name: str) -> tuple[str | None, str | None]:

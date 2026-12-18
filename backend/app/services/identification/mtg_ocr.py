@@ -44,7 +44,7 @@ import re
 from PIL import Image
 
 from app.services.ocr import _TESS_TIMEOUT
-from app.services.tesseract import TESSERACT_AVAILABLE, pytesseract
+from app.services.tesseract import pytesseract, tesseract_available
 
 logger = logging.getLogger(__name__)
 
@@ -282,7 +282,7 @@ def _run_tesseract(binaries: list, config: str) -> str:
 
 def _ocr_text(region: Image.Image) -> str:
     """OCR the info block with psm 6 (uniform block of text)."""
-    if not TESSERACT_AVAILABLE:
+    if not tesseract_available():
         return ""
     return _run_tesseract(_binarisations(region), "--psm 6")
 
@@ -294,7 +294,7 @@ def _ocr_digits(region: Image.Image) -> str:
     of turning into the 'wit7'/'pis2' garbage a general pass produces — which
     then resolved to a real but wrong card via its digit core.
     """
-    if not TESSERACT_AVAILABLE:
+    if not tesseract_available():
         return ""
     binaries = _binarisations(region)
     digits_only = "-c tessedit_char_whitelist=0123456789/"
@@ -582,7 +582,7 @@ def parse_copyright_line(reads: list[str]) -> dict | None:
 
 def read_copyright_line(card_image: Image.Image) -> dict | None:
     """Read the collector number off the card's printed copyright line."""
-    if not TESSERACT_AVAILABLE:
+    if not tesseract_available():
         return None
     for row in _text_row_centres(card_image):
         parsed = parse_copyright_line(_copyright_reads(_crop_copyright_line(card_image, row)))
@@ -815,7 +815,7 @@ def extract_info_line(card_image: Image.Image) -> dict | None:
     names a printing — it costs five more Tesseract passes per line tried, and
     on an M15 frame that line carries no collector number to find.
     """
-    if not TESSERACT_AVAILABLE:
+    if not tesseract_available():
         return None
     try:
         region = _crop_info_block(card_image)

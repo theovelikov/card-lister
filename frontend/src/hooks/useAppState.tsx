@@ -18,7 +18,7 @@ import type {
   UploadMode,
   UploadSession,
 } from "@/types";
-import { DEFAULT_CHAOS_SORT_SETTINGS, DEFAULT_SETTINGS, formatLocation } from "@/types";
+import { DEFAULT_CHAOS_SORT_SETTINGS, DEFAULT_SETTINGS, formatLocation, withSettingsDefaults } from "@/types";
 import {
   createContext,
   useCallback,
@@ -47,13 +47,7 @@ import { settingsReducer } from "./useAppState.settings";
 function loadPersistedSettings(): EbayExportSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.settings);
-    if (raw) {
-      const parsed = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
-      if (parsed.title_template?.includes("{number}")) {
-        parsed.title_template = parsed.title_template.replace(/\{number\}/g, "{card_number}");
-      }
-      return parsed;
-    }
+    if (raw) return withSettingsDefaults(JSON.parse(raw));
   } catch {
     /* ignore corrupt data */
   }
@@ -185,7 +179,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           settingsLoadedFromBackend.current = true;
           rawDispatch({
             type: "UPDATE_SETTINGS",
-            settings: { ...DEFAULT_SETTINGS, ...saved },
+            settings: withSettingsDefaults(saved),
           });
         }
       })
